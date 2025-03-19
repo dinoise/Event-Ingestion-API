@@ -1,3 +1,5 @@
+from google.api_core.exceptions import GoogleAPIError
+
 from flask import jsonify, request, current_app
 from services.event_service import EventService
 from utils.utils import get_secret
@@ -44,8 +46,23 @@ class EventController:
         TBL_EVENT_TYPE = get_secret( current_app.config.get("TBL_EVENT_TYPE") )
 
         # Validate the existense of the source in Bigquery
-        source_event_data = EventService.get_source_and_event_data(source_id, event_type_id, DATASET_DELIVERNOW, TBL_SOURCES, TBL_EVENT_TYPE)
-
+        try:
+            source_event_data = EventService.get_source_and_event_data(source_id, event_type_id, DATASET_DELIVERNOW, TBL_SOURCES, TBL_EVENT_TYPE)
+        except GoogleAPIError as bq_error:
+            error_msg = f"Error of BigQuery getting the source and event data: {bq_error}"
+            return jsonify({
+                    "status": 500,
+                    "code": "error",
+                    "message": error_msg
+                }), 500
+        except Exception as e:
+            error_msg = f"Exception getting the source and event data: {e}"
+            return jsonify({
+                "status": 500,
+                "code": "error",
+                "message": error_msg
+            }), 500
+        
         if not source_event_data:
             return jsonify({
                 "status": 404,
@@ -53,9 +70,32 @@ class EventController:
                 "message": "Event or source not found."
             }), 404
         
-        # Create a register in ingestion_event & IN PARALLEL ingest payload & IN PARALLEL ingest file
+        # Create a register in ingestion_event 
+        
+        # & IN PARALLEL ingest payload 
+        
+        # & IN PARALLEL ingest file
+        TBL_INGESTION_EVENT = get_secret( current_app.config.get("TBL_INGESTION_EVENT") )
+        try:
+            EventService.insert_ingestion_event(event_type_id, source_id, source_event_data, DATASET_DELIVERNOW, TBL_INGESTION_EVENT)
+        except GoogleAPIError as bq_error:
+            error_msg = f"Error of BigQuery in the insertion of the event: {bq_error}"
+            return jsonify({
+                "status": 500,
+                "code": "error",
+                "message": error_msg
+            }), 500
+        except Exception as e:
+            error_msg = f"Exception in the insertion of the event: {e}"
+            return jsonify({
+                "status": 500,
+                "code": "error",
+                "message": error_msg
+            }), 500
+        
 
         # Validate the columns and types for that event type
+        
 
         # Ingest the data in the mapped table
 

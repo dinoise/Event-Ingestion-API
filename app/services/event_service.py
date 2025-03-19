@@ -1,5 +1,7 @@
 from google.cloud import bigquery
 
+from uuid import uuid4
+
 # Inicializa el cliente de BigQuery
 BQ_CLIENT = bigquery.Client()
 """
@@ -38,7 +40,8 @@ class EventService:
                 SELECT 
                     event_domain, 
                     event_stage, 
-                    event_type_action 
+                    event_type_action,
+                    event_type_name
                 FROM `{dataset}.{tbl_events}` 
                 WHERE event_type_id = @event_type_id
                     AND event_type_status = "active"
@@ -48,7 +51,8 @@ class EventService:
                 sd.source_description,
                 ed.event_domain, 
                 ed.event_stage, 
-                ed.event_type_action
+                ed.event_type_action,
+                ed.event_type_name
             FROM 
                 source_data sd
                 INNER JOIN event_data ed ON true;
@@ -68,11 +72,71 @@ class EventService:
             row = next(result)
             unified_data = {
                 "source_description": row.source_description,
-                "event_domain": row.event_domain,
-                "event_stage": row.event_stage,
-                "event_type_action": row.event_type_action
+                "event_type_action": row.event_type_action,
+                "event_type_name": row.event_type_name
+                # "event_domain": row.event_domain,
+                # "event_stage": row.event_stage
             }
         except StopIteration:
             return None
 
         return unified_data
+    
+    @staticmethod
+    def insert_ingestion_event(event_type_id:str, source_id: str,  source_event_data: dict, dataset: str, tbl_ingestion_event: str) -> str:
+        query = f"""
+            INSERT INTO `{dataset}.{tbl_ingestion_event}`  (
+                event_type_id,
+                event_uuid,
+                source_id,
+                event_logical_name,
+                event_payload_file_name,
+                event_payload_format,
+                event_payload_total_records,
+                ingestion_event_processing_stage_id,
+                ingestion_event_source,
+                ingestion_event_is_standard,
+                custom_field_structure,
+                event_timestamp_ingestion,
+                event_timestamp_processing,
+                int_1
+            ) VALUES (
+                @event_type_id,
+                @event_uuid,
+                @source_id,
+                @event_logical_name,
+                CAST(NULL AS STRING),
+                'json',
+                1,
+                1,
+                'api',
+                TRUE,
+                'pointer to metadata: schema.catalog.table(s)',
+                CURRENT_TIMESTAMP(),
+                CAST(NULL AS TIMESTAMP),
+                1
+            );
+        """
+        
+        event_uuid = str(uuid4())
+        source_description =  source_event_data.get("source_description")
+        event_type_action = source_event_data.get("event_type_action")
+        event_type_name = source_event_data.get("event_type_name")
+        # event_domain = source_event_data.get("event_domain")
+        # event_stage = source_event_data.get("event_stage")
+
+        event_logical_name = f"{source_description}.{event_type_name}.{event_type_action}"
+
+        job_config = bigquery.QueryJobConfig(
+            query_parameters=[
+                bigquery.ScalarQueryParameter("event_type_id", "STRING", event_type_id),
+                bigquery.ScalarQueryParameter("event_uuid", "STRING", event_uuid),
+                bigquery.ScalarQueryParameter("source_id", "STRING", source_id),
+                bigquery.ScalarQueryParameter("event_logical_name", "STRING", event_logical_name)
+            ]
+        )
+
+        query_job = BQ_CLIENT.query(query, job_config=job_config)
+        result = query_job.result()
+
+        return event_uuid if query_job.num_dml_affected_rows > 0 else None

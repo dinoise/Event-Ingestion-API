@@ -77,7 +77,7 @@ class EventController:
         # & IN PARALLEL ingest file
         TBL_INGESTION_EVENT = get_secret( current_app.config.get("TBL_INGESTION_EVENT") )
         try:
-            EventService.insert_ingestion_event(event_type_id, source_id, source_event_data, DATASET_DELIVERNOW, TBL_INGESTION_EVENT)
+            event_uuid = EventService.insert_ingestion_event(event_type_id, source_id, source_event_data, DATASET_DELIVERNOW, TBL_INGESTION_EVENT)
         except GoogleAPIError as bq_error:
             error_msg = f"Error of BigQuery in the insertion of the event: {bq_error}"
             return jsonify({
@@ -93,10 +93,37 @@ class EventController:
                 "message": error_msg
             }), 500
         
-
-        # Validate the columns and types for that event type
+        if not event_uuid:
+            return jsonify({
+                "status": 500,
+                "code": "error",
+                "message": "Event cannot be inserted"
+            }), 500
         
+        # Validate the columns and types for that event type
+        TBL_EVENT_MAP = get_secret( current_app.config.get("TBL_EVENT_MAP") )
+        try:
+            target_columns, target_label, target_labels_types = EventService.get_columns_mapping(event_type_id, data, DATASET_DELIVERNOW, TBL_EVENT_MAP)
+        except GoogleAPIError as bq_error:
+            error_msg = f"Error of BigQuery in the insertion of the event: {bq_error}"
+            return jsonify({
+                "status": 500,
+                "code": "error",
+                "message": error_msg
+            }), 500
+        except Exception as e:
+            error_msg = f"Exception in the insertion of the event: {e}"
+            return jsonify({
+                "status": 500,
+                "code": "error",
+                "message": error_msg
+            }), 500
 
+        print(f"target_labels_types {target_labels_types}")
+        print(f"target_label {target_label}")
+        print(f"target_columns {target_columns}")
+        print(f"data {data}")
+        
         # Ingest the data in the mapped table
 
         return jsonify({

@@ -140,3 +140,42 @@ class EventService:
         result = query_job.result()
 
         return event_uuid if query_job.num_dml_affected_rows > 0 else None
+    
+    @staticmethod
+    def get_columns_mapping(event_type_id: str, data: dict, dataset: str, tbl_mapping: str) -> tuple:
+        query = f"""
+            SELECT
+                event_mapping_uuid,
+                mapping_sequence,
+                mapping_data_type,
+                mapping_nullable,
+                mapping_target_table,
+                mapping_target_column,
+                mapping_target_label
+            FROM
+                `{dataset}.{tbl_mapping}`
+            WHERE event_type_id = @event_type_id
+                AND mapping_target_status = "active"
+            ORDER BY mapping_sequence;
+        """
+        
+        job_config = bigquery.QueryJobConfig(
+            query_parameters=[
+                bigquery.ScalarQueryParameter("event_type_id", "STRING", event_type_id)
+            ]
+        )
+
+        query_job = BQ_CLIENT.query(query, job_config=job_config)
+        result = query_job.result()
+
+        target_labels_types = {}
+        target_columns = []
+        target_label = []
+
+        for row in result:
+            if row.mapping_target_column and row.mapping_target_label:
+                target_label.append(row.mapping_target_label)
+                target_columns.append(row.mapping_target_column)
+                target_labels_types[row.mapping_target_label] = row.mapping_data_type
+
+        return target_columns, target_label, target_labels_types

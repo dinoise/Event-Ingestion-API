@@ -99,12 +99,12 @@ Para ejecutar este proyecto de manera local, es necesario autenticarse con Googl
 
     - En Linux/Mac:
     ```bash
-    export GOOGLE_CLOUD_PROJECT="proyecto-gcp"
+    export GOOGLE_CLOUD_PROJECT="e52-poc"
     ```
 
     - En Windows:
     ```bash
-    $Env:GOOGLE_CLOUD_PROJECT="proyecto-gcp"
+    $Env:GOOGLE_CLOUD_PROJECT="e52-poc"
     ```
     ### Nota adicional.
     También se podría configurar el entorno de desarrollo colocando la variable `FLASK_ENV` con el valor `dev`, pero esta se coloca automáticamente.

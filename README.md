@@ -1,4 +1,4 @@
-# API Ingesta de S2Credit
+# API Ingesta
 
 Este proyecto es una API desarrollada en Flask.
 

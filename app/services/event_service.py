@@ -172,14 +172,17 @@ class EventService:
         target_labels_types = {}
         target_columns = []
         target_label = []
+        target_table = None
 
         for row in result:
+            if not target_table:
+                target_table = row.mapping_target_table
             if row.mapping_target_column and row.mapping_target_label:
                 target_label.append(row.mapping_target_label)
                 target_columns.append(row.mapping_target_column)
                 target_labels_types[row.mapping_target_label] = row.mapping_data_type
 
-        return target_columns, target_label, target_labels_types
+        return target_columns, target_label, target_labels_types, target_table
 
     @staticmethod
     def validate_columns(data, target_columns):

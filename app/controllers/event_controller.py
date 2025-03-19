@@ -119,10 +119,35 @@ class EventController:
                 "message": error_msg
             }), 500
 
-        print(f"target_labels_types {target_labels_types}")
-        print(f"target_label {target_label}")
-        print(f"target_columns {target_columns}")
-        print(f"data {data}")
+        try:
+            EventService.validate_columns(data, target_columns)
+        except Exception as e:
+            error_msg = f"Exception validating columns: {e}"
+            return jsonify({
+                "status": 500,
+                "code": "error",
+                "message": error_msg
+            }), 500
+        
+        try:
+            data_with_new_names = EventService.rename_columns(data, target_columns, target_label)
+        except Exception as e:
+            error_msg = f"Exception renaming columns: {e}"
+            return jsonify({
+                "status": 500,
+                "code": "error",
+                "message": error_msg
+            }), 500
+        
+        try:
+            EventService.validate_data_types(data_with_new_names, target_labels_types)
+        except Exception as e:
+            error_msg = f"Exception validating data types: {e}"
+            return jsonify({
+                "status": 500,
+                "code": "error",
+                "message": error_msg
+            }), 500
         
         # Ingest the data in the mapped table
 

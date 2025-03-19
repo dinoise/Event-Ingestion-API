@@ -1,5 +1,6 @@
-from google.cloud import bigquery
+import re
 
+from google.cloud import bigquery
 from uuid import uuid4
 
 # Inicializa el cliente de BigQuery
@@ -179,3 +180,40 @@ class EventService:
                 target_labels_types[row.mapping_target_label] = row.mapping_data_type
 
         return target_columns, target_label, target_labels_types
+
+    @staticmethod
+    def validate_columns(data, target_columns):
+        datos_claves = list(data.keys())
+        columnas_faltantes = [col for col in target_columns if col not in datos_claves]
+        if columnas_faltantes:
+            raise Exception(f"Columns missing: {columnas_faltantes}")
+        
+    @staticmethod
+    def rename_columns(data, target_columns, target_label):
+        mapping = dict(zip(target_columns, target_label))
+        
+        data_con_nuevos_nombres = {
+            mapping[key]: value for key, value in data.items() if key in mapping
+        }
+                
+        return data_con_nuevos_nombres
+
+    @staticmethod
+    def validate_data_types(data, target_labels_types):
+        for key, value in data.items():
+            expected_type = target_labels_types.get(key)
+            if expected_type:
+                if expected_type == 'STRING':
+                    if not isinstance(value, str):
+                        raise TypeError(f"El valor de '{key}' no es de tipo STRING")
+                elif expected_type == 'INT64':
+                    if not isinstance(value, int):
+                        raise TypeError(f"El valor de '{key}' no es de tipo INT64")
+                elif expected_type == 'FLOAT64':
+                    if not isinstance(value, float):
+                        raise TypeError(f"El valor de '{key}' no es de tipo FLOAT64")
+                elif expected_type == 'GEOGRAPHY':
+                    if not re.match(r'^-?\d+(\.\d+)?,\s*-?\d+(\.\d+)?$', value):
+                        raise TypeError(f"El valor de '{key}' no es de tipo GEOGRAPHY")
+                else:
+                    raise ValueError(f"Tipo de dato no soportado: {expected_type}")

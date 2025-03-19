@@ -21,70 +21,58 @@ class EventService:
     """
     
     @staticmethod
-    def get_event_data(event_type_id: str, dataset: str, tbl: str) -> dict:
-        """
-        
-        """
-    
-        query = f"""
-        SELECT 
-            event_domain, event_stage, event_type_action 
-        FROM `{dataset}.{tbl}`
-        WHERE event_type_id = @event_type_id
-            AND event_type_status = "active"
+    def get_source_and_event_data(source_id: int, event_type_id: str, dataset: str, tbl_sources: str, tbl_events: str) -> dict:
         """
 
-        # Parametros vinculados para evitar inyecciones SQL
+        """
+        query = f"""
+            WITH source_data AS (
+                SELECT 
+                    source_description 
+                FROM `{dataset}.{tbl_sources}` 
+                WHERE source_id = @source_id
+                    AND source_status = "active"
+                LIMIT 1
+            ),
+            event_data AS (
+                SELECT 
+                    event_domain, 
+                    event_stage, 
+                    event_type_action 
+                FROM `{dataset}.{tbl_events}` 
+                WHERE event_type_id = @event_type_id
+                    AND event_type_status = "active"
+                LIMIT 1
+            )
+            SELECT 
+                sd.source_description,
+                ed.event_domain, 
+                ed.event_stage, 
+                ed.event_type_action
+            FROM 
+                source_data sd
+                INNER JOIN event_data ed ON true;
+        """
+
         job_config = bigquery.QueryJobConfig(
             query_parameters=[
+                bigquery.ScalarQueryParameter("source_id", "INT64", source_id),
                 bigquery.ScalarQueryParameter("event_type_id", "STRING", event_type_id),
             ]
         )
 
-        # print(query)
         query_job = BQ_CLIENT.query(query, job_config=job_config)
-        result = query_job.result()  # Esperar a que la consulta termine
+        result = query_job.result()
 
         try:
-            # Extraer los valores de la respuesta
             row = next(result)
-            event_data = {
+            unified_data = {
+                "source_description": row.source_description,
                 "event_domain": row.event_domain,
                 "event_stage": row.event_stage,
                 "event_type_action": row.event_type_action
             }
         except StopIteration:
             return None
-        return event_data
-    
-    @staticmethod
-    def get_source_data(source_id: int, dataset: str, tbl: str) -> dict:
-        """
-        
-        """
-    
-        query = f"""
-        SELECT 
-            source_description 
-        FROM `{dataset}.{tbl}`
-        WHERE source_id = @source_id
-            AND source_status = "active"
-        """
 
-        # Parametros vinculados para evitar inyecciones SQL
-        job_config = bigquery.QueryJobConfig(
-            query_parameters=[
-                bigquery.ScalarQueryParameter("source_id", "INT64", source_id),
-            ]
-        )
-
-        # print(query)
-        query_job = BQ_CLIENT.query(query, job_config=job_config)
-        result = query_job.result()  # Esperar a que la consulta termine
-
-        try:
-            # Extraer los valores de la respuesta
-            row = next(result)
-        except StopIteration:
-            return None
-        return row.source_description
+        return unified_data

@@ -40,54 +40,24 @@ class EventController:
             }), 400
         
         DATASET_DELIVERNOW = get_secret( current_app.config.get("DATASET_DELIVERNOW") )
+        TBL_SOURCES = get_secret( current_app.config.get("TBL_SOURCES") )
+        TBL_EVENT_TYPE = get_secret( current_app.config.get("TBL_EVENT_TYPE") )
 
         # Validate the existense of the source in Bigquery
-        TBL_SOURCES = get_secret( current_app.config.get("TBL_SOURCES") )
-        try:
-            source_data = EventService.get_source_data(source_id, DATASET_DELIVERNOW, TBL_SOURCES)
-        except Exception as e:
-            print(f"Error {e}")
+        source_event_data = EventService.get_source_and_event_data(source_id, event_type_id, DATASET_DELIVERNOW, TBL_SOURCES, TBL_EVENT_TYPE)
 
-        if not source_data:
+        if not source_event_data:
             return jsonify({
                 "status": 404,
                 "code": "error",
-                "message": "Source not found."
+                "message": "Event or source not found."
             }), 404
         
-        # Validate the existense of the type in Bigquery
-        TBL_EVENT_TYPE = get_secret( current_app.config.get("TBL_EVENT_TYPE") )
-        try:
-            event_data = EventService.get_event_data(event_type_id, DATASET_DELIVERNOW, TBL_EVENT_TYPE)
-        except Exception as e:
-            print(f"Error {e}")
-
-        if not event_data:
-            return jsonify({
-                "status": 404,
-                "code": "error",
-                "message": "Event not found."
-            }), 404
-        
-        # Take the data of the source
-        """
-        1.- source_id
-        """
-
-        # Take the data of the event type
-        """
-            1.- event_domain
-            2.- event_stage
-            3.- event_type_action
-        """
-
         # Create a register in ingestion_event & IN PARALLEL ingest payload & IN PARALLEL ingest file
 
         # Validate the columns and types for that event type
 
         # Ingest the data in the mapped table
-
-
 
         return jsonify({
             "status": 200,

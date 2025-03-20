@@ -103,7 +103,7 @@ class EventController:
         # Validate the columns and types for that event type
         TBL_EVENT_MAP = get_secret( current_app.config.get("TBL_EVENT_MAP") )
         try:
-            target_columns, target_label, target_labels_types, target_table = EventService.get_columns_mapping(event_type_id, data, DATASET_DELIVERNOW, TBL_EVENT_MAP)
+            target_columns, target_label, target_labels_types, target_table = EventService.get_columns_mapping(event_type_id, DATASET_DELIVERNOW, TBL_EVENT_MAP)
         except GoogleAPIError as bq_error:
             error_msg = f"Error of BigQuery in the insertion of the event: {bq_error}"
             return jsonify({

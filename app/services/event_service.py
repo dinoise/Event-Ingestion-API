@@ -165,7 +165,7 @@ class EventService:
         return event_uuid if query_job.num_dml_affected_rows > 0 else None
 
     @staticmethod
-    def get_columns_mapping(event_type_id: str, data: dict, dataset: str, tbl_mapping: str) -> tuple:
+    def get_columns_mapping(event_type_id: str, dataset: str, tbl_mapping: str) -> tuple:
         query = f"""
             SELECT
                 event_mapping_uuid,

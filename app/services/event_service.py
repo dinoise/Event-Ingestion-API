@@ -1,7 +1,10 @@
 import re
 
+from flask import current_app
 from google.cloud import bigquery
 from uuid import uuid4
+import pandas as pd
+from pandas_gbq import to_gbq
 
 # Inicializa el cliente de BigQuery
 BQ_CLIENT = bigquery.Client()
@@ -185,14 +188,14 @@ class EventService:
         return target_columns, target_label, target_labels_types, target_table
 
     @staticmethod
-    def validate_columns(data, target_columns):
+    def validate_columns(data: dict, target_columns: list) -> None:
         datos_claves = list(data.keys())
         columnas_faltantes = [col for col in target_columns if col not in datos_claves]
         if columnas_faltantes:
             raise Exception(f"Columns missing: {columnas_faltantes}")
         
     @staticmethod
-    def rename_columns(data, target_columns, target_label):
+    def rename_columns(data: dict, target_columns: list, target_label: list) -> dict:
         mapping = dict(zip(target_columns, target_label))
         
         data_con_nuevos_nombres = {
@@ -202,7 +205,7 @@ class EventService:
         return data_con_nuevos_nombres
 
     @staticmethod
-    def validate_data_types(data, target_labels_types):
+    def validate_data_types(data: dict, target_labels_types: dict) -> None:
         for key, value in data.items():
             expected_type = target_labels_types.get(key)
             if expected_type:
@@ -220,3 +223,23 @@ class EventService:
                         raise TypeError(f"El valor de '{key}' no es de tipo GEOGRAPHY")
                 else:
                     raise ValueError(f"Tipo de dato no soportado: {expected_type}")
+
+    @staticmethod
+    def ingest_data(data: dict, table: str, uuid_event: str) -> None:
+        data['uuid_evento_origen'] = uuid_event
+        
+        data = {key: [value] for key, value in data.items()}
+
+        df = pd.DataFrame(data)
+        df = df.where(pd.notnull(df), None)
+        
+        to_gbq(
+            df,
+            destination_table=table,
+            project_id=current_app.config.get("PROJECT_ID"),
+            if_exists='append',
+            api_method="load_csv"
+        )
+
+        print(f'Datos cargados en la tabla seleccionada {table}.')
+        return None

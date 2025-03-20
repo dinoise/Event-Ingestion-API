@@ -118,7 +118,14 @@ class EventController:
                 "code": "error",
                 "message": error_msg
             }), 500
-
+        
+        if not target_columns or not  target_label or not target_labels_types or not target_table:
+            return jsonify({
+                "status": 500,
+                "code": "error",
+                "message": "No mapping for this event"
+            }), 500
+        
         try:
             EventService.validate_columns(data, target_columns)
         except Exception as e:
@@ -150,7 +157,23 @@ class EventController:
             }), 500
         
         # Ingest the data in the mapped table
-
+        try:
+            EventService.ingest_data(data_with_new_names, target_table, event_uuid)
+        except GoogleAPIError as bq_error:
+            error_msg = f"Error of BigQuery in the insertion of data: {bq_error}"
+            return jsonify({
+                "status": 500,
+                "code": "error",
+                "message": error_msg
+            }), 500
+        except Exception as e:
+            error_msg = f"Exception in the insertion of data: {e}"
+            return jsonify({
+                "status": 500,
+                "code": "error",
+                "message": error_msg
+            }), 500
+    
         return jsonify({
             "status": 200,
             "code": "success"

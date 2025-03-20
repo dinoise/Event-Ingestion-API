@@ -88,10 +88,8 @@ class EventService:
     
     @staticmethod
     def insert_ingestion_event(event_type_id:str, source_id: str,  source_event_data: dict, payload: dict, dataset: str, tbl_ingestion_event: str) -> str:
-        # Construir la estructura STRUCT
         structs = []
         for key, value in payload.items():
-            # Construir el STRUCT para cada valor
             struct_value = f"STRUCT("
             struct_value += f"'{value}' AS string_value, " if isinstance(value, str) else "CAST(NULL AS STRING) AS string_value, "
             struct_value += f"{value} AS int_value, " if isinstance(value, int) else "CAST(NULL AS INT64) AS int_value, "
@@ -99,7 +97,6 @@ class EventService:
             struct_value += "CAST(NULL AS FLOAT64) AS double_value"
             struct_value += ")"
 
-            # Construir el STRUCT completo (key + value)
             structs.append(
                 f"STRUCT("
                 f"'{key}' AS key, "
@@ -107,7 +104,6 @@ class EventService:
                 f")"
             )
 
-        # Unir todos los STRUCT en un ARRAY
         structs_value = f"[{', '.join(structs)}]"
 
         query = f"""
@@ -208,20 +204,20 @@ class EventService:
 
     @staticmethod
     def validate_columns(data: dict, target_columns: list) -> None:
-        datos_claves = list(data.keys())
-        columnas_faltantes = [col for col in target_columns if col not in datos_claves]
-        if columnas_faltantes:
-            raise Exception(f"Columns missing: {columnas_faltantes}")
+        data_keys = list(data.keys())
+        missing_columns = [col for col in target_columns if col not in data_keys]
+        if missing_columns:
+            raise Exception(f"Columns missing: {missing_columns}")
         
     @staticmethod
     def rename_columns(data: dict, target_columns: list, target_label: list) -> dict:
         mapping = dict(zip(target_columns, target_label))
         
-        data_con_nuevos_nombres = {
+        data_with_new_names = {
             mapping[key]: value for key, value in data.items() if key in mapping
         }
-                
-        return data_con_nuevos_nombres
+         
+        return data_with_new_names
 
     @staticmethod
     def validate_data_types(data: dict, target_labels_types: dict) -> None:

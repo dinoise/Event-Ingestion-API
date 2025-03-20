@@ -87,7 +87,29 @@ class EventService:
         return unified_data
     
     @staticmethod
-    def insert_ingestion_event(event_type_id:str, source_id: str,  source_event_data: dict, dataset: str, tbl_ingestion_event: str) -> str:
+    def insert_ingestion_event(event_type_id:str, source_id: str,  source_event_data: dict, payload: dict, dataset: str, tbl_ingestion_event: str) -> str:
+        # Construir la estructura STRUCT
+        structs = []
+        for key, value in payload.items():
+            # Construir el STRUCT para cada valor
+            struct_value = f"STRUCT("
+            struct_value += f"'{value}' AS string_value, " if isinstance(value, str) else "CAST(NULL AS STRING) AS string_value, "
+            struct_value += f"{value} AS int_value, " if isinstance(value, int) else "CAST(NULL AS INT64) AS int_value, "
+            struct_value += f"{value} AS float_value, " if isinstance(value, float) else "CAST(NULL AS FLOAT64) AS float_value, "
+            struct_value += "CAST(NULL AS FLOAT64) AS double_value"
+            struct_value += ")"
+
+            # Construir el STRUCT completo (key + value)
+            structs.append(
+                f"STRUCT("
+                f"'{key}' AS key, "
+                f"[{struct_value}] AS value"
+                f")"
+            )
+
+        # Unir todos los STRUCT en un ARRAY
+        structs_value = f"[{', '.join(structs)}]"
+
         query = f"""
             INSERT INTO `{dataset}.{tbl_ingestion_event}`  (
                 event_type_id,
@@ -103,7 +125,7 @@ class EventService:
                 custom_field_structure,
                 event_timestamp_ingestion,
                 event_timestamp_processing,
-                int_1
+                event_payload_data
             ) VALUES (
                 @event_type_id,
                 @event_uuid,
@@ -118,17 +140,14 @@ class EventService:
                 'pointer to metadata: schema.catalog.table(s)',
                 CURRENT_TIMESTAMP(),
                 CAST(NULL AS TIMESTAMP),
-                1
+                {structs_value}
             );
         """
-        
+
         event_uuid = str(uuid4())
         source_description =  source_event_data.get("source_description")
         event_type_action = source_event_data.get("event_type_action")
         event_type_name = source_event_data.get("event_type_name")
-        # event_domain = source_event_data.get("event_domain")
-        # event_stage = source_event_data.get("event_stage")
-
         event_logical_name = f"{source_description}.{event_type_name}.{event_type_action}"
 
         job_config = bigquery.QueryJobConfig(
@@ -141,10 +160,10 @@ class EventService:
         )
 
         query_job = BQ_CLIENT.query(query, job_config=job_config)
-        result = query_job.result()
+        query_job.result()
 
         return event_uuid if query_job.num_dml_affected_rows > 0 else None
-    
+
     @staticmethod
     def get_columns_mapping(event_type_id: str, data: dict, dataset: str, tbl_mapping: str) -> tuple:
         query = f"""

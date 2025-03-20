@@ -77,7 +77,7 @@ class EventController:
         # & IN PARALLEL ingest file
         TBL_INGESTION_EVENT = get_secret( current_app.config.get("TBL_INGESTION_EVENT") )
         try:
-            event_uuid = EventService.insert_ingestion_event(event_type_id, source_id, source_event_data, DATASET_DELIVERNOW, TBL_INGESTION_EVENT)
+            event_uuid = EventService.insert_ingestion_event(event_type_id, source_id, source_event_data, data, DATASET_DELIVERNOW, TBL_INGESTION_EVENT)
         except GoogleAPIError as bq_error:
             error_msg = f"Error of BigQuery in the insertion of the event: {bq_error}"
             return jsonify({

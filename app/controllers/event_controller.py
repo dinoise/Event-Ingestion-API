@@ -185,6 +185,8 @@ class EventController:
                 "message": error_msg
             }), 500
 
+        EventService.update_event(event_uuid, DATASET_DELIVERNOW, TBL_INGESTION_EVENT, processing_stage=2)
+
         return jsonify({
             "status": 200,
             "code": "success"

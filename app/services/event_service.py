@@ -121,8 +121,8 @@ class EventService:
                 'api',
                 TRUE,
                 'pointer to metadata: schema.catalog.table(s)',
-                CURRENT_TIMESTAMP(),
                 CAST(NULL AS TIMESTAMP),
+                CURRENT_TIMESTAMP(),
                 {structs_value}
             );
         """
@@ -255,7 +255,7 @@ class EventService:
 
         query = f"""
             UPDATE `{dataset}.{tbl_ingestion_event}` 
-            SET {', '.join(set_clauses)}, event_timestamp_processing = CURRENT_TIMESTAMP
+            SET {', '.join(set_clauses)}, event_timestamp_ingestion = CURRENT_TIMESTAMP
             WHERE event_uuid = @event_uuid
         """
 

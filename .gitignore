@@ -6,4 +6,3 @@ venv/
 .Python
 db.sqlite3
 *.log
-*.md

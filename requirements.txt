@@ -1,4 +1,9 @@
 flask
 gunicorn
 google-cloud-bigquery
+google-cloud-secret-manager
+google-cloud-logging
+google-cloud-storage
 pytz
+pandas
+pandas_gbq

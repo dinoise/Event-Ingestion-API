@@ -72,23 +72,15 @@ This client is used to access Google Cloud Secret Manager, allowing retrieval of
 such as passwords, tokens, and other credentials that need to be securely stored.
 """
 
-def get_secret(secret_name):
+def get_secret(secret_name: str) -> str:
     """
     Retrieves the value of a secret stored in Google Cloud Secret Manager.
 
-    Parameters:
-    -----------
-    - secret_name : str
-        Name of the secret in Google Cloud Secret Manager.
+    Args:
+        secret_name (str):Name of the secret in Google Cloud Secret Manager.
 
     Returns:
-    --------
-    - str
-        Value of the requested secret.
-
-    Exceptions:
-    ------------
-    - Raises an exception if an error occurs while trying to retrieve the secret.
+        str: Value of the requested secret.
     """
 
     project_id = current_app.config.get("PROJECT_ID")

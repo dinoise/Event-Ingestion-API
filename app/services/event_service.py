@@ -245,3 +245,27 @@ class EventService:
 
         print(f'Datos cargados en la tabla seleccionada {table}.')
         return None
+
+    @staticmethod
+    def update_event(uuid_event: str, dataset: str, tbl_ingestion_event: str, processing_stage: int = None) -> None:
+        set_clauses = []
+
+        if processing_stage is not None:
+            set_clauses.append(f"ingestion_event_processing_stage_id = {processing_stage}")
+
+        query = f"""
+            UPDATE `{dataset}.{tbl_ingestion_event}` 
+            SET {', '.join(set_clauses)}, event_timestamp_processing = CURRENT_TIMESTAMP
+            WHERE event_uuid = @event_uuid
+        """
+
+        job_config = bigquery.QueryJobConfig(
+            query_parameters=[
+                bigquery.ScalarQueryParameter("event_uuid", "STRING", uuid_event)
+            ]
+        )
+
+        query_job = BQ_CLIENT.query(query, job_config=job_config)
+        query_job.result()
+
+        return None

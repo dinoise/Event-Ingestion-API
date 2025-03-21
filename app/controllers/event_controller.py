@@ -72,10 +72,6 @@ class EventController:
             }), 404
         
         # Create a register in ingestion_event 
-        
-        # & IN PARALLEL ingest payload 
-        
-        # & IN PARALLEL ingest file
         TBL_INGESTION_EVENT = get_secret( current_app.config.get("TBL_INGESTION_EVENT") )
         try:
             event_uuid = EventService.insert_ingestion_event(event_type_id, source_id, source_event_data, data, DATASET_DELIVERNOW, TBL_INGESTION_EVENT)
@@ -107,6 +103,7 @@ class EventController:
             target_columns, target_label, target_labels_types, target_table = EventService.get_columns_mapping(event_type_id, DATASET_DELIVERNOW, TBL_EVENT_MAP)
         except GoogleAPIError as bq_error:
             error_msg = f"Error of BigQuery getting the mapped columns: {bq_error}"
+            EventService.update_event(event_uuid, DATASET_DELIVERNOW, TBL_INGESTION_EVENT, processing_stage=6)
             DatabaseLogger.log_to_db(event_uuid, "NO_MAPPING", error_msg)
             return jsonify({
                 "status": 500,
@@ -115,6 +112,7 @@ class EventController:
             }), 500
         except Exception as e:
             error_msg = f"Exception getting the mapped columns: {e}"
+            EventService.update_event(event_uuid, DATASET_DELIVERNOW, TBL_INGESTION_EVENT, processing_stage=6)
             DatabaseLogger.log_to_db(event_uuid, "NO_MAPPING", error_msg)
             return jsonify({
                 "status": 500,
@@ -135,6 +133,7 @@ class EventController:
             EventService.validate_columns(data, target_columns)
         except Exception as e:
             error_msg = f"Exception validating columns: {e}"
+            EventService.update_event(event_uuid, DATASET_DELIVERNOW, TBL_INGESTION_EVENT, processing_stage=6)
             DatabaseLogger.log_to_db(event_uuid, "VALIDATE_COLUMNS", error_msg)
             return jsonify({
                 "status": 500,
@@ -146,6 +145,7 @@ class EventController:
             data_with_new_names = EventService.rename_columns(data, target_columns, target_label)
         except Exception as e:
             error_msg = f"Exception renaming columns: {e}"
+            EventService.update_event(event_uuid, DATASET_DELIVERNOW, TBL_INGESTION_EVENT, processing_stage=6)
             DatabaseLogger.log_to_db(event_uuid, "RENAMING_COLUMNS", error_msg)
             return jsonify({
                 "status": 500,
@@ -157,6 +157,7 @@ class EventController:
             EventService.validate_data_types(data_with_new_names, target_labels_types)
         except Exception as e:
             error_msg = f"Exception validating data types: {e}"
+            EventService.update_event(event_uuid, DATASET_DELIVERNOW, TBL_INGESTION_EVENT, processing_stage=6)
             DatabaseLogger.log_to_db(event_uuid, "VALIDATE_DATATYPES", error_msg)
             return jsonify({
                 "status": 500,
@@ -183,7 +184,7 @@ class EventController:
                 "code": "error",
                 "message": error_msg
             }), 500
-    
+
         return jsonify({
             "status": 200,
             "code": "success"

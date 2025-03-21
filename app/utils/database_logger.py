@@ -8,16 +8,27 @@ from google.api_core.exceptions import GoogleAPIError
 
 class DatabaseLogger:
     """
-    A utility class for logging messages to a database.
+    A utility class for logging messages to a BigQuery database.
+
+    This class provides a method to insert log records into a specified BigQuery table, 
+    storing details about event processing results.
     """
 
     @staticmethod
     def log_to_db(event_uuid: str, processing_result: str, processing_msg: str) -> str:
         """
-        Logs a message to a database.
-        
+        Logs a processing event to the database.
+
+        This method inserts a record into a BigQuery table, storing details such as 
+        the event UUID, processing result, and processing message.
+
         Args:
-            message (str): The message to log.
+            event_uuid (str): Unique identifier of the event being logged.
+            processing_result (str): The result of the processing (e.g., "SUCCESS", "FAILURE").
+            processing_msg (str): A descriptive message regarding the processing outcome.
+
+        Returns:
+            str: The unique identifier (UUID) of the inserted log record.
         """
         print("Saving log...")
         DATASET_DELIVERNOW = get_secret( current_app.config.get("DATASET_DELIVERNOW") )
@@ -41,7 +52,7 @@ class DatabaseLogger:
                 @processing_result,
                 @processing_msg,
                 CURRENT_TIMESTAMP()
-            )
+            );
         """
 
         job_config = bigquery.QueryJobConfig(

@@ -1,25 +1,12 @@
 import re
+import pandas as pd
 
 from flask import current_app
 from google.cloud import bigquery
+
 from uuid import uuid4
-import pandas as pd
 from pandas_gbq import to_gbq
-
-# Inicializa el cliente de BigQuery
-BQ_CLIENT = bigquery.Client()
-"""
-BQ_CLIENT is an instance of `google.cloud.bigquery.Client` used to interact with Google BigQuery.
-
-This client allows executing queries, inserting data, managing datasets, and performing other 
-operations within a Google Cloud BigQuery project.
-
-Usage Example:
-```
-    query_job = BQ_CLIENT.query("SELECT * FROM dataset.table")
-    results = query_job.result()  # Fetch query results
-```
-"""
+from utils.utils import BQ_CLIENT
 
 class EventService:
     """
@@ -130,7 +117,7 @@ class EventService:
                 CAST(NULL AS STRING),
                 'json',
                 1,
-                1,
+                3,
                 'api',
                 TRUE,
                 'pointer to metadata: schema.catalog.table(s)',
@@ -216,7 +203,7 @@ class EventService:
         data_with_new_names = {
             mapping[key]: value for key, value in data.items() if key in mapping
         }
-         
+
         return data_with_new_names
 
     @staticmethod
@@ -230,7 +217,7 @@ class EventService:
                 elif expected_type == 'INT64':
                     if not isinstance(value, int):
                         raise TypeError(f"El valor de '{key}' no es de tipo INT64")
-                elif expected_type == 'FLOAT64':
+                elif expected_type == 'FLOAT64' or expected_type == 'FLOAT':
                     if not isinstance(value, float):
                         raise TypeError(f"El valor de '{key}' no es de tipo FLOAT64")
                 elif expected_type == 'GEOGRAPHY':

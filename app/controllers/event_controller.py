@@ -2,6 +2,7 @@ from google.api_core.exceptions import GoogleAPIError
 
 from flask import jsonify, request, current_app
 from services.event_service import EventService
+from utils.database_logger import DatabaseLogger
 from utils.utils import get_secret
 
 class EventController:
@@ -105,14 +106,16 @@ class EventController:
         try:
             target_columns, target_label, target_labels_types, target_table = EventService.get_columns_mapping(event_type_id, DATASET_DELIVERNOW, TBL_EVENT_MAP)
         except GoogleAPIError as bq_error:
-            error_msg = f"Error of BigQuery in the insertion of the event: {bq_error}"
+            error_msg = f"Error of BigQuery getting the mapped columns: {bq_error}"
+            DatabaseLogger.log_to_db(event_uuid, "NO_MAPPING", error_msg)
             return jsonify({
                 "status": 500,
                 "code": "error",
                 "message": error_msg
             }), 500
         except Exception as e:
-            error_msg = f"Exception in the insertion of the event: {e}"
+            error_msg = f"Exception getting the mapped columns: {e}"
+            DatabaseLogger.log_to_db(event_uuid, "NO_MAPPING", error_msg)
             return jsonify({
                 "status": 500,
                 "code": "error",
@@ -120,16 +123,19 @@ class EventController:
             }), 500
         
         if not target_columns or not  target_label or not target_labels_types or not target_table:
+            error_msg = "No mapping for this event"
+            DatabaseLogger.log_to_db(event_uuid, "NO_MAPPING", error_msg)
             return jsonify({
-                "status": 500,
+                "status": 400,
                 "code": "error",
-                "message": "No mapping for this event"
-            }), 500
+                "message": error_msg
+            }), 400
         
         try:
             EventService.validate_columns(data, target_columns)
         except Exception as e:
             error_msg = f"Exception validating columns: {e}"
+            DatabaseLogger.log_to_db(event_uuid, "VALIDATE_COLUMNS", error_msg)
             return jsonify({
                 "status": 500,
                 "code": "error",
@@ -140,6 +146,7 @@ class EventController:
             data_with_new_names = EventService.rename_columns(data, target_columns, target_label)
         except Exception as e:
             error_msg = f"Exception renaming columns: {e}"
+            DatabaseLogger.log_to_db(event_uuid, "RENAMING_COLUMNS", error_msg)
             return jsonify({
                 "status": 500,
                 "code": "error",
@@ -150,6 +157,7 @@ class EventController:
             EventService.validate_data_types(data_with_new_names, target_labels_types)
         except Exception as e:
             error_msg = f"Exception validating data types: {e}"
+            DatabaseLogger.log_to_db(event_uuid, "VALIDATE_DATATYPES", error_msg)
             return jsonify({
                 "status": 500,
                 "code": "error",
@@ -161,6 +169,7 @@ class EventController:
             EventService.ingest_data(data_with_new_names, target_table, event_uuid)
         except GoogleAPIError as bq_error:
             error_msg = f"Error of BigQuery in the insertion of data: {bq_error}"
+            DatabaseLogger.log_to_db(event_uuid, "INSERTION_DATA", error_msg)
             return jsonify({
                 "status": 500,
                 "code": "error",
@@ -168,6 +177,7 @@ class EventController:
             }), 500
         except Exception as e:
             error_msg = f"Exception in the insertion of data: {e}"
+            DatabaseLogger.log_to_db(event_uuid, "INSERTION_DATA", error_msg)
             return jsonify({
                 "status": 500,
                 "code": "error",

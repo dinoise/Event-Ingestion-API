@@ -27,9 +27,15 @@ jobs:
       - name: Configure Docker to use the Google Cloud CLI
         run: gcloud auth configure-docker ${{ secrets.REGION }}-docker.pkg.dev
 
-      - name: Build the Docker image
+      - name: Build the Docker image (Production)
+        if: ${{ github.ref == 'refs/heads/master' }}
         run: |
-          docker build -t ${{ secrets.REGION }}-docker.pkg.dev/${{ secrets.EST_52_PROJECT_ID }}/${{ secrets.REPO_NAME_GCR }}/${{ secrets.IMAGE_SRV_DELIVERNOW }} .
+          docker build -t ${{ secrets.REGION }}-docker.pkg.dev/${{ secrets.EST_52_PROJECT_ID }}/${{ secrets.REPO_NAME_GCR }}/${{ secrets.IMAGE_SRV_DELIVERNOW }}-prod .
+
+      - name: Build the Docker image (Development)
+        if: ${{ github.ref == 'refs/heads/dev' }}
+        run: |
+          docker build -t ${{ secrets.REGION }}-docker.pkg.dev/${{ secrets.EST_52_PROJECT_ID }}/${{ secrets.REPO_NAME_GCR }}/${{ secrets.IMAGE_SRV_DELIVERNOW }}-dev .
 
       - name: Push Docker image to Google Artifact Registry (Production)
         if: ${{ github.ref == 'refs/heads/master' }}

@@ -225,6 +225,7 @@ class EventService:
                         raise TypeError(f"The value of '{key}' it's not type GEOGRAPHY")
                 else:
                     raise ValueError(f"Datatype not supported: {expected_type}")
+    
     @staticmethod
     def generate_event_msg(data: dict, event_type_id: str, dataset: str, tbl_events: str) -> str:
         query = f"""

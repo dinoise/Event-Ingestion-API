@@ -169,7 +169,7 @@ class EventController:
             event_msg = EventService.generate_event_msg(data_with_new_names, event_type_id, DATASET_DELIVERNOW, TBL_EVENT_TYPE)
         except GoogleAPIError as bq_error:
             error_msg = f"Error of BigQuery generating the event message: {bq_error}"
-            DatabaseLogger.log_to_db(event_uuid, "INSERTION_DATA", error_msg)
+            DatabaseLogger.log_to_db(event_uuid, "GENERATE_EVENT_MSG", error_msg)
             return jsonify({
                 "status": 500,
                 "code": "error",
@@ -177,7 +177,7 @@ class EventController:
             }), 500
         except Exception as e:
             error_msg = f"Exception generating the event message: {e}"
-            DatabaseLogger.log_to_db(event_uuid, "INSERTION_DATA", error_msg)
+            DatabaseLogger.log_to_db(event_uuid, "GENERATE_EVENT_MSG", error_msg)
             return jsonify({
                 "status": 500,
                 "code": "error",

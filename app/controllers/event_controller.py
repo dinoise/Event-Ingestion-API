@@ -100,7 +100,7 @@ class EventController:
         # Validate the columns and types for that event type
         TBL_EVENT_MAP = get_secret( current_app.config.get("TBL_EVENT_MAP") )
         try:
-            target_columns, target_label, target_labels_types, target_table = EventService.get_columns_mapping(event_type_id, DATASET_DELIVERNOW, TBL_EVENT_MAP)
+            origin_columns, target_columns, target_labels_types, target_table = EventService.get_columns_mapping(event_type_id, DATASET_DELIVERNOW, TBL_EVENT_MAP)
         except GoogleAPIError as bq_error:
             error_msg = f"Error of BigQuery getting the mapped columns: {bq_error}"
             EventService.update_event(event_uuid, DATASET_DELIVERNOW, TBL_INGESTION_EVENT, processing_stage=6)
@@ -120,7 +120,7 @@ class EventController:
                 "message": error_msg
             }), 500
         
-        if not target_columns or not  target_label or not target_labels_types or not target_table:
+        if not target_columns or not origin_columns or not target_labels_types or not target_table:
             error_msg = "No mapping for this event"
             DatabaseLogger.log_to_db(event_uuid, "NO_MAPPING", error_msg)
             return jsonify({
@@ -142,7 +142,7 @@ class EventController:
             }), 500
         
         try:
-            data_with_new_names = EventService.rename_columns(data, target_columns, target_label)
+            data_with_new_names = EventService.rename_columns(data, origin_columns, target_columns)
         except Exception as e:
             error_msg = f"Exception renaming columns: {e}"
             EventService.update_event(event_uuid, DATASET_DELIVERNOW, TBL_INGESTION_EVENT, processing_stage=6)

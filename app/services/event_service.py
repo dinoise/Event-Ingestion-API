@@ -156,8 +156,8 @@ class EventService:
                 mapping_data_type,
                 mapping_nullable,
                 mapping_target_table,
-                mapping_target_column,
-                mapping_target_label
+                mapping_origin_column,
+                mapping_target_column
             FROM
                 `{dataset}.{tbl_mapping}`
             WHERE event_type_id = @event_type_id
@@ -176,18 +176,18 @@ class EventService:
 
         target_labels_types = {}
         target_columns = []
-        target_label = []
+        origin_columns = []
         target_table = None
 
         for row in result:
             if not target_table:
                 target_table = row.mapping_target_table
-            if row.mapping_target_column and row.mapping_target_label:
-                target_label.append(row.mapping_target_label)
-                target_columns.append(row.mapping_target_column)
-                target_labels_types[row.mapping_target_label] = row.mapping_data_type
+            if row.mapping_origin_column and row.mapping_target_column:
+                origin_columns.append(row.mapping_target_column)
+                target_columns.append(row.mapping_origin_column)
+                target_labels_types[row.mapping_target_column] = row.mapping_data_type
 
-        return target_columns, target_label, target_labels_types, target_table
+        return origin_columns, target_columns, target_labels_types, target_table
 
     @staticmethod
     def validate_columns(data: dict, target_columns: list) -> None:
@@ -197,8 +197,8 @@ class EventService:
             raise Exception(f"Columns missing: {missing_columns}")
         
     @staticmethod
-    def rename_columns(data: dict, target_columns: list, target_label: list) -> dict:
-        mapping = dict(zip(target_columns, target_label))
+    def rename_columns(data: dict, origin_columns: list, target_columns: list) -> dict:
+        mapping = dict(zip(target_columns, origin_columns))
         
         data_with_new_names = {
             mapping[key]: value for key, value in data.items() if key in mapping

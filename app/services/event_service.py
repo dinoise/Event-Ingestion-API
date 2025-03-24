@@ -213,18 +213,18 @@ class EventService:
             if expected_type:
                 if expected_type == 'STRING':
                     if not isinstance(value, str):
-                        raise TypeError(f"El valor de '{key}' no es de tipo STRING")
+                        raise TypeError(f"The value of '{key}' it's not type STRING")
                 elif expected_type == 'INT64':
                     if not isinstance(value, int):
-                        raise TypeError(f"El valor de '{key}' no es de tipo INT64")
+                        raise TypeError(f"The value of '{key}' it's not type INT64")
                 elif expected_type == 'FLOAT64' or expected_type == 'FLOAT':
                     if not isinstance(value, float):
-                        raise TypeError(f"El valor de '{key}' no es de tipo FLOAT64")
+                        raise TypeError(f"The value of '{key}' it's not type FLOAT64")
                 elif expected_type == 'GEOGRAPHY':
                     if not re.match(r'^-?\d+(\.\d+)?,\s*-?\d+(\.\d+)?$', value):
-                        raise TypeError(f"El valor de '{key}' no es de tipo GEOGRAPHY")
+                        raise TypeError(f"The value of '{key}' it's not type GEOGRAPHY")
                 else:
-                    raise ValueError(f"Tipo de dato no soportado: {expected_type}")
+                    raise ValueError(f"Datatype not supported: {expected_type}")
 
     @staticmethod
     def ingest_data(data: dict, table: str, uuid_event: str) -> None:
@@ -243,7 +243,7 @@ class EventService:
             api_method="load_csv"
         )
 
-        print(f'Datos cargados en la tabla seleccionada {table}.')
+        print(f'Data loaded in table {table}.')
         return None
 
     @staticmethod

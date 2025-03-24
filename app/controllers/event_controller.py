@@ -165,9 +165,28 @@ class EventController:
                 "message": error_msg
             }), 500
         
+        try:
+            event_msg = EventService.generate_event_msg(data_with_new_names, event_type_id, DATASET_DELIVERNOW, TBL_EVENT_TYPE)
+        except GoogleAPIError as bq_error:
+            error_msg = f"Error of BigQuery generating the event message: {bq_error}"
+            DatabaseLogger.log_to_db(event_uuid, "INSERTION_DATA", error_msg)
+            return jsonify({
+                "status": 500,
+                "code": "error",
+                "message": error_msg
+            }), 500
+        except Exception as e:
+            error_msg = f"Exception generating the event message: {e}"
+            DatabaseLogger.log_to_db(event_uuid, "INSERTION_DATA", error_msg)
+            return jsonify({
+                "status": 500,
+                "code": "error",
+                "message": error_msg
+            }), 500
+        
         # Ingest the data in the mapped table
         try:
-            EventService.ingest_data(data_with_new_names, target_table, event_uuid)
+            EventService.ingest_data(data_with_new_names, target_table, event_uuid, event_msg=event_msg)
         except GoogleAPIError as bq_error:
             error_msg = f"Error of BigQuery in the insertion of data: {bq_error}"
             DatabaseLogger.log_to_db(event_uuid, "INSERTION_DATA", error_msg)

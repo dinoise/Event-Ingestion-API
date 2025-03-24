@@ -225,10 +225,47 @@ class EventService:
                         raise TypeError(f"The value of '{key}' it's not type GEOGRAPHY")
                 else:
                     raise ValueError(f"Datatype not supported: {expected_type}")
+    @staticmethod
+    def generate_event_msg(data: dict, event_type_id: str, dataset: str, tbl_events: str) -> str:
+        query = f"""
+            SELECT
+                event_type_story_message
+            FROM
+                `{dataset}.{tbl_events}`
+            WHERE event_type_id = @event_type_id
+                AND event_type_status = "active"
+            LIMIT 1;
+        """
+        
+        job_config = bigquery.QueryJobConfig(
+            query_parameters=[
+                bigquery.ScalarQueryParameter("event_type_id", "STRING", event_type_id)
+            ]
+        )
+
+        query_job = BQ_CLIENT.query(query, job_config=job_config)
+        result = query_job.result()
+        
+        try:
+            event_type_story_message = next(result).event_type_story_message
+        except StopIteration:
+            return None
+        
+        event_msg = event_type_story_message
+        event_keys = re.findall(r'\$(\w+)', event_type_story_message)
+        if not event_keys:
+            return None
+        
+        for key in event_keys:
+            if key in data:
+                event_msg = event_msg.replace(f"${key}", data[key])
+
+        return event_msg
 
     @staticmethod
-    def ingest_data(data: dict, table: str, uuid_event: str) -> None:
+    def ingest_data(data: dict, table: str, uuid_event: str, event_msg: str = None) -> None:
         data['uuid_evento_origen'] = uuid_event
+        data['evento_origen_mensaje'] = event_msg if event_msg is not None else ""
         
         data = {key: [value] for key, value in data.items()}
 

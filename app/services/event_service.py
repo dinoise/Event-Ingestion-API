@@ -6,7 +6,7 @@ from google.cloud import bigquery
 
 from uuid import uuid4
 from pandas_gbq import to_gbq
-from utils.utils import BQ_CLIENT
+from utils.utils import BQ_CLIENT, _raise_type_error
 
 class EventService:
     """
@@ -65,8 +65,6 @@ class EventService:
                 "source_description": row.source_description,
                 "event_type_action": row.event_type_action,
                 "event_type_name": row.event_type_name
-                # "event_domain": row.event_domain,
-                # "event_stage": row.event_stage
             }
         except StopIteration:
             return None
@@ -208,24 +206,25 @@ class EventService:
 
     @staticmethod
     def validate_data_types(data: dict, target_labels_types: dict) -> None:
+        type_validators = {
+            'STRING': lambda v, k: isinstance(v, str) or _raise_type_error(k, 'STRING'),
+            'INT64': lambda v, k: isinstance(v, int) or _raise_type_error(k, 'INT64'),
+            'FLOAT64': lambda v, k: isinstance(v, float) or _raise_type_error(k, 'FLOAT64'),
+            'FLOAT': lambda v, k: isinstance(v, float) or _raise_type_error(k, 'FLOAT64'),
+            'GEOGRAPHY': lambda v, k: (re.match(r'^-?\d+(\.\d+)?,\s*-?\d+(\.\d+)?$', v) 
+                                       or _raise_type_error(k, 'GEOGRAPHY'))
+        }
+
         for key, value in data.items():
             expected_type = target_labels_types.get(key)
-            if expected_type:
-                if expected_type == 'STRING':
-                    if not isinstance(value, str):
-                        raise TypeError(f"The value of '{key}' it's not type STRING")
-                elif expected_type == 'INT64':
-                    if not isinstance(value, int):
-                        raise TypeError(f"The value of '{key}' it's not type INT64")
-                elif expected_type == 'FLOAT64' or expected_type == 'FLOAT':
-                    if not isinstance(value, float):
-                        raise TypeError(f"The value of '{key}' it's not type FLOAT64")
-                elif expected_type == 'GEOGRAPHY':
-                    if not re.match(r'^-?\d+(\.\d+)?,\s*-?\d+(\.\d+)?$', value):
-                        raise TypeError(f"The value of '{key}' it's not type GEOGRAPHY")
-                else:
-                    raise ValueError(f"Datatype not supported: {expected_type}")
-    
+            if not expected_type:
+                continue
+                
+            if expected_type not in type_validators:
+                raise ValueError(f"Datatype not supported: {expected_type}")
+                
+            type_validators[expected_type](value, key)
+
     @staticmethod
     def generate_event_msg(data: dict, event_type_id: str, dataset: str, tbl_events: str) -> str:
         query = f"""

@@ -258,7 +258,7 @@ class EventService:
         
         for key in event_keys:
             if key in data:
-                event_msg = event_msg.replace(f"${key}", data[key])
+                event_msg = event_msg.replace(f"${key}", str(data[key]))
 
         return event_msg
 

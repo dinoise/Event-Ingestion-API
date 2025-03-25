@@ -218,7 +218,7 @@ class EventService:
         for key, value in data.items():
             expected_type = target_labels_types.get(key)
             if not expected_type:
-                continue
+                raise ValueError(f"Datatype of target label not found")
                 
             if expected_type not in type_validators:
                 raise ValueError(f"Datatype not supported: {expected_type}")

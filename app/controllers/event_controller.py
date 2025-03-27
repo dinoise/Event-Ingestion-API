@@ -1,5 +1,3 @@
-import re
-
 from google.api_core.exceptions import GoogleAPIError
 
 from flask import jsonify, request, current_app

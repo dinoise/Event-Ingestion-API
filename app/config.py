@@ -37,7 +37,7 @@ class ProductionConfig(Config):
     DB_PASSWORD = "MYSQL_PASS_DELIVERNOW_DEV"
     DB_NAME = "MYSQL_DB_DELIVERNOW_DEV"
 
-# Diccionario para seleccionar la configuración según el entorno
+# Dictionary to select the environment
 config_by_name = {
     'dev': DevelopmentConfig,
     'prod': ProductionConfig

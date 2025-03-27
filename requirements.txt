@@ -9,3 +9,4 @@ pandas
 pandas_gbq
 flask-sqlalchemy
 pymysql
+cryptography

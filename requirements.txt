@@ -7,3 +7,5 @@ google-cloud-storage
 pytz
 pandas
 pandas_gbq
+flask-sqlalchemy
+pymysql

@@ -54,7 +54,7 @@ jobs:
             --image ${{ secrets.REGION }}-docker.pkg.dev/${{ secrets.EST_52_PROJECT_ID }}/${{ secrets.REPO_NAME_GCR }}/${{ secrets.IMAGE_SRV_DELIVERNOW }}-prod:latest \
             --platform managed \
             --region ${{ secrets.REGION }} \
-            --set-env-vars FLASK_ENV=prod,GOOGLE_CLOUD_PROJECT=${{ secrets.EST_52_PROJECT_ID }} \
+            --set-env-vars FLASK_ENV=prod,CLOUD_VAR=true,GOOGLE_CLOUD_PROJECT=${{ secrets.EST_52_PROJECT_ID }} \
             --no-allow-unauthenticated
 
       - name: Deploy to Cloud Run (Development)
@@ -64,5 +64,5 @@ jobs:
             --image ${{ secrets.REGION }}-docker.pkg.dev/${{ secrets.EST_52_PROJECT_ID }}/${{ secrets.REPO_NAME_GCR }}/${{ secrets.IMAGE_SRV_DELIVERNOW }}-dev:latest \
             --platform managed \
             --region ${{ secrets.REGION }} \
-            --set-env-vars FLASK_ENV=dev,GOOGLE_CLOUD_PROJECT=${{ secrets.EST_52_PROJECT_ID }} \
+            --set-env-vars FLASK_ENV=dev,CLOUD_VAR=true,GOOGLE_CLOUD_PROJECT=${{ secrets.EST_52_PROJECT_ID }} \
             --no-allow-unauthenticated

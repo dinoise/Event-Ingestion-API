@@ -22,8 +22,6 @@ def create_app(config_name):
     app.config['SQLALCHEMY_DATABASE_URI'] = f'mysql+pymysql://{DB_USER}:{encoded_password}@{DB_HOST}:{DB_PORT}/{DB_NAME}'
     app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 
-    print( app.config.get("SQLALCHEMY_DATABASE_URI") )
-
     # Import event blueprint and register it in the app
     from routes.event_routes import bp as event_bp 
     app.register_blueprint(event_bp)

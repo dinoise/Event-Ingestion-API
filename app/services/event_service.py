@@ -181,6 +181,7 @@ class EventService:
                 
             type_validators[expected_type](value, key)
 
+    @staticmethod
     def create_event_msg(data: dict, event_msg_template: str) -> str:
         if not data or not event_msg_template:
             return None

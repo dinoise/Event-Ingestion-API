@@ -1,3 +1,5 @@
+import re
+
 from google.api_core.exceptions import GoogleAPIError
 
 from flask import jsonify, request, current_app
@@ -20,7 +22,7 @@ class EventController:
         
         Returns:
             tuple: A JSON response with a success message and HTTP status code.
-        """
+        """    
         # Getting the source and tipe information
         source_id = request.args.get('source')
         event_type_id = request.args.get('type')
@@ -43,38 +45,27 @@ class EventController:
             }), 400
         
         DATASET_DELIVERNOW = get_secret( current_app.config.get("DATASET_DELIVERNOW") )
-        TBL_SOURCES = get_secret( current_app.config.get("TBL_SOURCES") )
-        TBL_EVENT_TYPE = get_secret( current_app.config.get("TBL_EVENT_TYPE") )
 
-        # Validate the existense of the source in Bigquery
-        try:
-            source_event_data = EventService.get_source_and_event_data(source_id, event_type_id, DATASET_DELIVERNOW, TBL_SOURCES, TBL_EVENT_TYPE)
-        except GoogleAPIError as bq_error:
-            error_msg = f"Error of BigQuery getting the source and event data: {bq_error}"
-            return jsonify({
-                    "status": 500,
-                    "code": "error",
-                    "message": error_msg
-                }), 500
-        except Exception as e:
-            error_msg = f"Exception getting the source and event data: {e}"
-            return jsonify({
-                "status": 500,
-                "code": "error",
-                "message": error_msg
-            }), 500
-        
-        if not source_event_data:
+        event_data = EventService.get_event_by_id(event_type_id)
+        if not event_data:
             return jsonify({
                 "status": 404,
                 "code": "error",
-                "message": "Event or source not found."
+                "message": "Event not found."
             }), 404
         
+        source_data = EventService.get_source_by_id(source_id)
+        if not source_data:
+            return jsonify({
+                "status": 404,
+                "code": "error",
+                "message": "Source not found."
+            }), 404
+    
         # Create a register in ingestion_event 
         TBL_INGESTION_EVENT = get_secret( current_app.config.get("TBL_INGESTION_EVENT") )
         try:
-            event_uuid = EventService.insert_ingestion_event(event_type_id, source_id, source_event_data, data, DATASET_DELIVERNOW, TBL_INGESTION_EVENT)
+            event_uuid = EventService.insert_ingestion_event(event_type_id, source_id, source_data, event_data, data, DATASET_DELIVERNOW, TBL_INGESTION_EVENT)
         except GoogleAPIError as bq_error:
             error_msg = f"Error of BigQuery in the insertion of the event: {bq_error}"
             return jsonify({
@@ -97,20 +88,8 @@ class EventController:
                 "message": "Event cannot be inserted"
             }), 500
         
-        # Validate the columns and types for that event type
-        TBL_EVENT_MAP = get_secret( current_app.config.get("TBL_EVENT_MAP") )
-        try:
-            origin_columns, target_columns, target_labels_types, target_table = EventService.get_columns_mapping(event_type_id, DATASET_DELIVERNOW, TBL_EVENT_MAP)
-        except GoogleAPIError as bq_error:
-            error_msg = f"Error of BigQuery getting the mapped columns: {bq_error}"
-            EventService.update_event(event_uuid, DATASET_DELIVERNOW, TBL_INGESTION_EVENT, processing_stage=6)
-            DatabaseLogger.log_to_db(event_uuid, "NO_MAPPING", error_msg)
-            return jsonify({
-                "status": 500,
-                "code": "error",
-                "message": error_msg
-            }), 500
-        except Exception as e:
+        mapping = EventService.get_mapping_by_event_type_id(event_type_id)
+        if not mapping:
             error_msg = f"Exception getting the mapped columns: {e}"
             EventService.update_event(event_uuid, DATASET_DELIVERNOW, TBL_INGESTION_EVENT, processing_stage=6)
             DatabaseLogger.log_to_db(event_uuid, "NO_MAPPING", error_msg)
@@ -120,6 +99,21 @@ class EventController:
                 "message": error_msg
             }), 500
         
+        target_labels_types = {}
+        target_columns = []
+        origin_columns = []
+        target_table = None
+
+        for row in mapping:
+            if not target_table:
+                target_table = row.get("mapping_target_table")
+            mapping_origin_column = row.get("mapping_origin_column")
+            mapping_target_column = row.get("mapping_target_column")
+            if mapping_origin_column and mapping_target_column:
+                origin_columns.append(mapping_origin_column)
+                target_columns.append(mapping_target_column)
+                target_labels_types[mapping_target_column] = row.get("mapping_data_type")
+        
         if not target_columns or not origin_columns or not target_labels_types or not target_table:
             error_msg = "No mapping for this event"
             DatabaseLogger.log_to_db(event_uuid, "NO_MAPPING", error_msg)
@@ -128,9 +122,9 @@ class EventController:
                 "code": "error",
                 "message": error_msg
             }), 400
-        
+
         try:
-            EventService.validate_columns(data, target_columns)
+            EventService.validate_columns(data, origin_columns)
         except Exception as e:
             error_msg = f"Exception validating columns: {e}"
             EventService.update_event(event_uuid, DATASET_DELIVERNOW, TBL_INGESTION_EVENT, processing_stage=6)
@@ -165,25 +159,9 @@ class EventController:
                 "message": error_msg
             }), 500
         
-        try:
-            event_msg = EventService.generate_event_msg(data_with_new_names, event_type_id, DATASET_DELIVERNOW, TBL_EVENT_TYPE)
-        except GoogleAPIError as bq_error:
-            error_msg = f"Error of BigQuery generating the event message: {bq_error}"
-            DatabaseLogger.log_to_db(event_uuid, "GENERATE_EVENT_MSG", error_msg)
-            return jsonify({
-                "status": 500,
-                "code": "error",
-                "message": error_msg
-            }), 500
-        except Exception as e:
-            error_msg = f"Exception generating the event message: {e}"
-            DatabaseLogger.log_to_db(event_uuid, "GENERATE_EVENT_MSG", error_msg)
-            return jsonify({
-                "status": 500,
-                "code": "error",
-                "message": error_msg
-            }), 500
-        
+        event_msg = EventService.create_event_msg(data_with_new_names, event_data.get("event_type_story_message"))
+        print(f"Message: {event_msg}")
+
         # Ingest the data in the mapped table
         try:
             EventService.ingest_data(data_with_new_names, target_table, event_uuid, event_msg=event_msg)

@@ -15,7 +15,7 @@ class DatabaseLogger:
     """
 
     @staticmethod
-    def log_to_db(event_uuid: str, processing_result: str, processing_msg: str) -> str:
+    def log_to_db(event_uuid: str, processing_result: str, processing_msg: str, dataset_delivernow, tbl_proc_log) -> str:
         """
         Logs a processing event to the database.
 
@@ -31,11 +31,10 @@ class DatabaseLogger:
             str: The unique identifier (UUID) of the inserted log record.
         """
         print("Saving log...")
-        DATASET_DELIVERNOW = get_secret( current_app.config.get("DATASET_DELIVERNOW") )
-        TBL_PROC_LOG = get_secret( current_app.config.get("TBL_PROC_LOG") )
+            
         record_uuid = str(uuid4())
 
-        table =  f"{DATASET_DELIVERNOW}.{TBL_PROC_LOG}"
+        table =  f"{dataset_delivernow}.{tbl_proc_log}"
 
         query = f"""
             INSERT INTO `{table}` 

@@ -4,7 +4,6 @@ import pandas as pd
 from flask import current_app
 from google.cloud import bigquery
 
-from uuid import uuid4
 from pandas_gbq import to_gbq
 from utils.utils import BQ_CLIENT, _raise_type_error
 
@@ -51,7 +50,8 @@ class EventService:
         }
     
     @staticmethod
-    def insert_ingestion_event(event_type_id:str, source_id: str,  source_data: dict, event_data: dict, payload: dict, dataset: str, tbl_ingestion_event: str) -> str:
+    def insert_ingestion_event(event_type_id: str, source_id: str, event_uuid: str, source_data: dict, event_data: dict, payload: dict, dataset: str, tbl_ingestion_event: str) -> None:
+        print("Ingestion of event")
         structs = []
         for key, value in payload.items():
             struct_value = f"STRUCT("
@@ -69,6 +69,8 @@ class EventService:
             )
 
         structs_value = f"[{', '.join(structs)}]"
+        
+        print("Structs created")
 
         query = f"""
             INSERT INTO `{dataset}.{tbl_ingestion_event}`  (
@@ -104,7 +106,6 @@ class EventService:
             );
         """
 
-        event_uuid = str(uuid4())
         source_description =  source_data.get("source_description")
         event_type_action = event_data.get("event_type_action")
         event_type_name = event_data.get("event_type_name")
@@ -122,7 +123,9 @@ class EventService:
         query_job = BQ_CLIENT.query(query, job_config=job_config)
         query_job.result()
 
-        return event_uuid if query_job.num_dml_affected_rows > 0 else None
+        print("Query excecuted")
+        
+        return None
 
     @staticmethod
     def get_mapping_by_event_type_id(event_type_id: int) -> list:
@@ -198,7 +201,7 @@ class EventService:
         return event_msg
         
     @staticmethod
-    def ingest_data(data: dict, table: str, uuid_event: str, event_msg: str = None) -> None:
+    def ingest_data(data: dict, table: str, uuid_event: str, event_msg: str, project_id: str) -> None:
         data['uuid_evento_origen'] = uuid_event
         data['evento_origen_mensaje'] = event_msg if event_msg is not None else ""
         
@@ -210,7 +213,7 @@ class EventService:
         to_gbq(
             df,
             destination_table=table,
-            project_id=current_app.config.get("PROJECT_ID"),
+            project_id=project_id,
             if_exists='append',
             api_method="load_csv"
         )
@@ -219,7 +222,7 @@ class EventService:
         return None
 
     @staticmethod
-    def update_event(uuid_event: str, dataset: str, tbl_ingestion_event: str, processing_stage: int = None) -> None:
+    def update_event(uuid_event: str, dataset: str, tbl_ingestion_event: str, processing_stage: int) -> None:
         set_clauses = []
 
         if processing_stage is not None:

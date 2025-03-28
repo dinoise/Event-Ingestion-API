@@ -1,5 +1,6 @@
-from google.api_core.exceptions import GoogleAPIError
+from threading import Thread
 
+from uuid import uuid4
 from flask import jsonify, request, current_app
 from services.event_service import EventService
 from utils.database_logger import DatabaseLogger
@@ -20,14 +21,10 @@ class EventController:
         
         Returns:
             tuple: A JSON response with a success message and HTTP status code.
-        """
+        """    
         # Getting the source and tipe information
         source_id = request.args.get('source')
         event_type_id = request.args.get('type')
-
-        # Getting the body of the request
-        data = request.get_json()
-
         if not source_id or not event_type_id:
             return jsonify({
                 "status": 400,
@@ -35,6 +32,8 @@ class EventController:
                 "message": "Params 'source' y 'type' are required."
             }), 400
         
+        # Getting the body of the request
+        data = request.get_json()
         if not data:
             return jsonify({
                 "status": 400,
@@ -43,98 +42,99 @@ class EventController:
             }), 400
         
         DATASET_DELIVERNOW = get_secret( current_app.config.get("DATASET_DELIVERNOW") )
-        TBL_SOURCES = get_secret( current_app.config.get("TBL_SOURCES") )
-        TBL_EVENT_TYPE = get_secret( current_app.config.get("TBL_EVENT_TYPE") )
 
-        # Validate the existense of the source in Bigquery
-        try:
-            source_event_data = EventService.get_source_and_event_data(source_id, event_type_id, DATASET_DELIVERNOW, TBL_SOURCES, TBL_EVENT_TYPE)
-        except GoogleAPIError as bq_error:
-            error_msg = f"Error of BigQuery getting the source and event data: {bq_error}"
-            return jsonify({
-                    "status": 500,
-                    "code": "error",
-                    "message": error_msg
-                }), 500
-        except Exception as e:
-            error_msg = f"Exception getting the source and event data: {e}"
-            return jsonify({
-                "status": 500,
-                "code": "error",
-                "message": error_msg
-            }), 500
-        
-        if not source_event_data:
+        event_data = EventService.get_event_by_id(event_type_id)
+        if not event_data:
             return jsonify({
                 "status": 404,
                 "code": "error",
-                "message": "Event or source not found."
+                "message": "Event not found."
             }), 404
         
+        source_data = EventService.get_source_by_id(source_id)
+        if not source_data:
+            return jsonify({
+                "status": 404,
+                "code": "error",
+                "message": "Source not found."
+            }), 404
+    
         # Create a register in ingestion_event 
+        event_uuid = str(uuid4())
         TBL_INGESTION_EVENT = get_secret( current_app.config.get("TBL_INGESTION_EVENT") )
         try:
-            event_uuid = EventService.insert_ingestion_event(event_type_id, source_id, source_event_data, data, DATASET_DELIVERNOW, TBL_INGESTION_EVENT)
-        except GoogleAPIError as bq_error:
-            error_msg = f"Error of BigQuery in the insertion of the event: {bq_error}"
-            return jsonify({
-                "status": 500,
-                "code": "error",
-                "message": error_msg
-            }), 500
+            thread_ingestion_event = Thread(
+                target=EventService.insert_ingestion_event,
+                args=(event_type_id, source_id, event_uuid, source_data, event_data, 
+                      data, DATASET_DELIVERNOW, TBL_INGESTION_EVENT)
+            )
+            thread_ingestion_event.start()
         except Exception as e:
-            error_msg = f"Exception in the insertion of the event: {e}"
+            error_msg = f"Error starting the ingestion thread: {str(e)}"
             return jsonify({
                 "status": 500,
                 "code": "error",
                 "message": error_msg
             }), 500
-        
-        if not event_uuid:
-            return jsonify({
-                "status": 500,
-                "code": "error",
-                "message": "Event cannot be inserted"
-            }), 500
-        
-        # Validate the columns and types for that event type
-        TBL_EVENT_MAP = get_secret( current_app.config.get("TBL_EVENT_MAP") )
-        try:
-            origin_columns, target_columns, target_labels_types, target_table = EventService.get_columns_mapping(event_type_id, DATASET_DELIVERNOW, TBL_EVENT_MAP)
-        except GoogleAPIError as bq_error:
-            error_msg = f"Error of BigQuery getting the mapped columns: {bq_error}"
-            EventService.update_event(event_uuid, DATASET_DELIVERNOW, TBL_INGESTION_EVENT, processing_stage=6)
-            DatabaseLogger.log_to_db(event_uuid, "NO_MAPPING", error_msg)
-            return jsonify({
-                "status": 500,
-                "code": "error",
-                "message": error_msg
-            }), 500
-        except Exception as e:
-            error_msg = f"Exception getting the mapped columns: {e}"
-            EventService.update_event(event_uuid, DATASET_DELIVERNOW, TBL_INGESTION_EVENT, processing_stage=6)
-            DatabaseLogger.log_to_db(event_uuid, "NO_MAPPING", error_msg)
-            return jsonify({
-                "status": 500,
-                "code": "error",
-                "message": error_msg
-            }), 500
-        
-        if not target_columns or not origin_columns or not target_labels_types or not target_table:
+                
+        mapping = EventService.get_mapping_by_event_type_id(event_type_id)
+        if not mapping:
             error_msg = "No mapping for this event"
-            DatabaseLogger.log_to_db(event_uuid, "NO_MAPPING", error_msg)
+            thread_ingestion_event.join()
+
+            thread_update_event = Thread(
+                    target=EventService.update_event,
+                    args=(event_uuid, DATASET_DELIVERNOW, TBL_INGESTION_EVENT, 6)
+                )
+            thread_update_event.start()
+
+            TBL_PROC_LOG = get_secret( current_app.config.get("TBL_PROC_LOG") )
+            thread_log_to_db = Thread(
+                    target=DatabaseLogger.log_to_db,
+                    args=(event_uuid, "NO_MAPPING", error_msg, DATASET_DELIVERNOW, TBL_PROC_LOG)
+                )
+            thread_log_to_db.start()
+
             return jsonify({
-                "status": 400,
+                "status": 500,
                 "code": "error",
                 "message": error_msg
-            }), 400
+            }), 500
+        
+        target_labels_types = {}
+        target_columns = []
+        origin_columns = []
+        target_table = None
+
+        for row in mapping:
+            if not target_table:
+                target_table = row.get("mapping_target_table")
+            mapping_origin_column = row.get("mapping_origin_column")
+            mapping_target_column = row.get("mapping_target_column")
+            if mapping_origin_column and mapping_target_column:
+                origin_columns.append(mapping_origin_column)
+                target_columns.append(mapping_target_column)
+                target_labels_types[mapping_target_column] = row.get("mapping_data_type")
         
         try:
-            EventService.validate_columns(data, target_columns)
+            EventService.validate_columns(data, origin_columns)
         except Exception as e:
             error_msg = f"Exception validating columns: {e}"
-            EventService.update_event(event_uuid, DATASET_DELIVERNOW, TBL_INGESTION_EVENT, processing_stage=6)
-            DatabaseLogger.log_to_db(event_uuid, "VALIDATE_COLUMNS", error_msg)
+            thread_ingestion_event.join()
+            
+            thread_update_event = Thread(
+                    target=EventService.update_event,
+                    args=(event_uuid, DATASET_DELIVERNOW, TBL_INGESTION_EVENT, 6)
+                )
+            thread_update_event.start()
+
+            TBL_PROC_LOG = get_secret( current_app.config.get("TBL_PROC_LOG") )
+            thread_log_to_db = Thread(
+                    target=DatabaseLogger.log_to_db,
+                    args=(event_uuid, "VALIDATE_COLUMNS", error_msg, DATASET_DELIVERNOW, TBL_PROC_LOG)
+                )
+            thread_log_to_db.start()
+
             return jsonify({
                 "status": 500,
                 "code": "error",
@@ -145,8 +145,21 @@ class EventController:
             data_with_new_names = EventService.rename_columns(data, origin_columns, target_columns)
         except Exception as e:
             error_msg = f"Exception renaming columns: {e}"
-            EventService.update_event(event_uuid, DATASET_DELIVERNOW, TBL_INGESTION_EVENT, processing_stage=6)
-            DatabaseLogger.log_to_db(event_uuid, "RENAMING_COLUMNS", error_msg)
+            thread_ingestion_event.join()
+            
+            thread_update_event = Thread(
+                    target=EventService.update_event,
+                    args=(event_uuid, DATASET_DELIVERNOW, TBL_INGESTION_EVENT, 6)
+                )
+            thread_update_event.start()
+
+            TBL_PROC_LOG = get_secret( current_app.config.get("TBL_PROC_LOG") )
+            thread_log_to_db = Thread(
+                    target=DatabaseLogger.log_to_db,
+                    args=(event_uuid, "RENAMING_COLUMNS", error_msg, DATASET_DELIVERNOW, TBL_PROC_LOG)
+                )
+            thread_log_to_db.start()
+
             return jsonify({
                 "status": 500,
                 "code": "error",
@@ -157,54 +170,50 @@ class EventController:
             EventService.validate_data_types(data_with_new_names, target_labels_types)
         except Exception as e:
             error_msg = f"Exception validating data types: {e}"
-            EventService.update_event(event_uuid, DATASET_DELIVERNOW, TBL_INGESTION_EVENT, processing_stage=6)
-            DatabaseLogger.log_to_db(event_uuid, "VALIDATE_DATATYPES", error_msg)
-            return jsonify({
-                "status": 500,
-                "code": "error",
-                "message": error_msg
-            }), 500
-        
-        try:
-            event_msg = EventService.generate_event_msg(data_with_new_names, event_type_id, DATASET_DELIVERNOW, TBL_EVENT_TYPE)
-        except GoogleAPIError as bq_error:
-            error_msg = f"Error of BigQuery generating the event message: {bq_error}"
-            DatabaseLogger.log_to_db(event_uuid, "GENERATE_EVENT_MSG", error_msg)
-            return jsonify({
-                "status": 500,
-                "code": "error",
-                "message": error_msg
-            }), 500
-        except Exception as e:
-            error_msg = f"Exception generating the event message: {e}"
-            DatabaseLogger.log_to_db(event_uuid, "GENERATE_EVENT_MSG", error_msg)
-            return jsonify({
-                "status": 500,
-                "code": "error",
-                "message": error_msg
-            }), 500
-        
-        # Ingest the data in the mapped table
-        try:
-            EventService.ingest_data(data_with_new_names, target_table, event_uuid, event_msg=event_msg)
-        except GoogleAPIError as bq_error:
-            error_msg = f"Error of BigQuery in the insertion of data: {bq_error}"
-            DatabaseLogger.log_to_db(event_uuid, "INSERTION_DATA", error_msg)
-            return jsonify({
-                "status": 500,
-                "code": "error",
-                "message": error_msg
-            }), 500
-        except Exception as e:
-            error_msg = f"Exception in the insertion of data: {e}"
-            DatabaseLogger.log_to_db(event_uuid, "INSERTION_DATA", error_msg)
+            thread_ingestion_event.join()
+            
+            thread_update_event = Thread(
+                    target=EventService.update_event,
+                    args=(event_uuid, DATASET_DELIVERNOW, TBL_INGESTION_EVENT, 6)
+                )
+            thread_update_event.start()
+
+            TBL_PROC_LOG = get_secret( current_app.config.get("TBL_PROC_LOG") )
+            thread_log_to_db = Thread(
+                    target=DatabaseLogger.log_to_db,
+                    args=(event_uuid, "VALIDATE_DATATYPES", error_msg, DATASET_DELIVERNOW, TBL_PROC_LOG)
+                )
+            thread_log_to_db.start()
+
             return jsonify({
                 "status": 500,
                 "code": "error",
                 "message": error_msg
             }), 500
 
-        EventService.update_event(event_uuid, DATASET_DELIVERNOW, TBL_INGESTION_EVENT, processing_stage=2)
+        event_msg = EventService.create_event_msg(data_with_new_names, event_data.get("event_type_story_message"))
+        print(f"Message: {event_msg}")
+        
+        try:
+            thread_ingestion_data = Thread(
+                target=EventService.ingest_data,
+                args=(data_with_new_names, target_table, event_uuid, event_msg, current_app.config.get("PROJECT_ID"))
+            )
+            thread_ingestion_data.start()
+        except Exception as e:
+            error_msg = f"Error starting the ingestion of the data thread: {str(e)}"
+            return jsonify({
+                "status": 500,
+                "code": "error",
+                "message": error_msg
+            }), 500
+
+        thread_ingestion_event.join()
+        thread_update_event = Thread(
+                target=EventService.update_event,
+                args=(event_uuid, DATASET_DELIVERNOW, TBL_INGESTION_EVENT, 2)
+            )
+        thread_update_event.start()
 
         return jsonify({
             "status": 200,

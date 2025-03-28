@@ -12,6 +12,8 @@ from logging import getLogger, ERROR
 # storage: Library that allows access to GCP storage buckets.
 from google.cloud import secretmanager, storage, bigquery
 
+from os import getenv
+
 # Mexico City timezone
 CDMX_TZ = timezone('America/Mexico_City')
 """
@@ -98,7 +100,7 @@ def get_secret(secret_name: str) -> str:
         str: Value of the requested secret.
     """
 
-    project_id = current_app.config.get("PROJECT_ID")
+    project_id = getenv("GOOGLE_CLOUD_PROJECT")
     name = f"projects/{project_id}/secrets/{secret_name}/versions/latest"
     try:
         response = SECRET_CLIENT.access_secret_version(name=name)

@@ -4,75 +4,54 @@ import pandas as pd
 from flask import current_app
 from google.cloud import bigquery
 
-from uuid import uuid4
 from pandas_gbq import to_gbq
 from utils.utils import BQ_CLIENT, _raise_type_error
+
+from models.event_type import EventType
+from models.source import Source
+from models.event_mapping import EventMapping
 
 class EventService:
     """
     A service for handling the business logic of event ingestion into BigQuery.
     """
-    
+        
     @staticmethod
-    def get_source_and_event_data(source_id: int, event_type_id: str, dataset: str, tbl_sources: str, tbl_events: str) -> dict:
-        """
-
-        """
-        query = f"""
-            WITH source_data AS (
-                SELECT 
-                    source_description 
-                FROM `{dataset}.{tbl_sources}` 
-                WHERE source_id = @source_id
-                    AND source_status = "active"
-                LIMIT 1
-            ),
-            event_data AS (
-                SELECT 
-                    event_domain, 
-                    event_stage, 
-                    event_type_action,
-                    event_type_name
-                FROM `{dataset}.{tbl_events}` 
-                WHERE event_type_id = @event_type_id
-                    AND event_type_status = "active"
-                LIMIT 1
-            )
-            SELECT 
-                sd.source_description,
-                ed.event_domain, 
-                ed.event_stage, 
-                ed.event_type_action,
-                ed.event_type_name
-            FROM 
-                source_data sd
-                INNER JOIN event_data ed ON true;
-        """
-
-        job_config = bigquery.QueryJobConfig(
-            query_parameters=[
-                bigquery.ScalarQueryParameter("source_id", "INT64", source_id),
-                bigquery.ScalarQueryParameter("event_type_id", "STRING", event_type_id),
-            ]
-        )
-
-        query_job = BQ_CLIENT.query(query, job_config=job_config)
-        result = query_job.result()
-
-        try:
-            row = next(result)
-            unified_data = {
-                "source_description": row.source_description,
-                "event_type_action": row.event_type_action,
-                "event_type_name": row.event_type_name
-            }
-        except StopIteration:
+    def get_event_by_id(event_type_id: int) -> dict:
+        event = EventType.query.filter_by(
+            event_type_id=event_type_id,
+            event_type_status="ACTIVE"
+        ).first()
+        
+        if not event:
             return None
 
-        return unified_data
+        return {
+            'event_domain': event.event_domain,
+            'event_stage': event.event_stage,
+            'event_type_name': event.event_type_name,
+            'event_type_description': event.event_type_description,
+            'event_type_action': event.event_type_action,
+            'event_type_story_message': event.event_type_story_message
+        }
+
+    @staticmethod
+    def get_source_by_id(source_id: int) -> dict:
+        source = Source.query.filter_by(
+            source_id=source_id,
+            source_status="ACTIVE"
+        ).first()
+        
+        if not source:
+            return None
+
+        return {
+            'source_description': source.source_description
+        }
     
     @staticmethod
-    def insert_ingestion_event(event_type_id:str, source_id: str,  source_event_data: dict, payload: dict, dataset: str, tbl_ingestion_event: str) -> str:
+    def insert_ingestion_event(event_type_id: str, source_id: str, event_uuid: str, source_data: dict, event_data: dict, payload: dict, dataset: str, tbl_ingestion_event: str) -> None:
+        print("Ingestion of event")
         structs = []
         for key, value in payload.items():
             struct_value = f"STRUCT("
@@ -90,6 +69,8 @@ class EventService:
             )
 
         structs_value = f"[{', '.join(structs)}]"
+        
+        print("Structs created")
 
         query = f"""
             INSERT INTO `{dataset}.{tbl_ingestion_event}`  (
@@ -125,10 +106,9 @@ class EventService:
             );
         """
 
-        event_uuid = str(uuid4())
-        source_description =  source_event_data.get("source_description")
-        event_type_action = source_event_data.get("event_type_action")
-        event_type_name = source_event_data.get("event_type_name")
+        source_description =  source_data.get("source_description")
+        event_type_action = event_data.get("event_type_action")
+        event_type_name = event_data.get("event_type_name")
         event_logical_name = f"{source_description}.{event_type_name}.{event_type_action}"
 
         job_config = bigquery.QueryJobConfig(
@@ -143,50 +123,29 @@ class EventService:
         query_job = BQ_CLIENT.query(query, job_config=job_config)
         query_job.result()
 
-        return event_uuid if query_job.num_dml_affected_rows > 0 else None
+        print("Query excecuted")
+        
+        return None
 
     @staticmethod
-    def get_columns_mapping(event_type_id: str, dataset: str, tbl_mapping: str) -> tuple:
-        query = f"""
-            SELECT
-                event_mapping_uuid,
-                mapping_sequence,
-                mapping_data_type,
-                mapping_nullable,
-                mapping_target_table,
-                mapping_origin_column,
-                mapping_target_column
-            FROM
-                `{dataset}.{tbl_mapping}`
-            WHERE event_type_id = @event_type_id
-                AND mapping_target_status = "active"
-            ORDER BY mapping_sequence;
-        """
+    def get_mapping_by_event_type_id(event_type_id: int) -> list:
+        mappings = EventMapping.query.filter_by(
+            event_type_id=event_type_id,
+            mapping_target_status="ACTIVE"
+        ).order_by(
+            EventMapping.mapping_sequence.asc()
+        ).all()
         
-        job_config = bigquery.QueryJobConfig(
-            query_parameters=[
-                bigquery.ScalarQueryParameter("event_type_id", "STRING", event_type_id)
-            ]
-        )
-
-        query_job = BQ_CLIENT.query(query, job_config=job_config)
-        result = query_job.result()
-
-        target_labels_types = {}
-        target_columns = []
-        origin_columns = []
-        target_table = None
-
-        for row in result:
-            if not target_table:
-                target_table = row.mapping_target_table
-            if row.mapping_origin_column and row.mapping_target_column:
-                origin_columns.append(row.mapping_target_column)
-                target_columns.append(row.mapping_origin_column)
-                target_labels_types[row.mapping_target_column] = row.mapping_data_type
-
-        return origin_columns, target_columns, target_labels_types, target_table
-
+        if not mappings:
+            return []
+        
+        return [{
+            'mapping_origin_column': m.mapping_origin_column,
+            'mapping_target_table': m.mapping_target_table,
+            'mapping_target_column': m.mapping_target_column,
+            'mapping_data_type': m.mapping_data_type
+        } for m in mappings]
+    
     @staticmethod
     def validate_columns(data: dict, target_columns: list) -> None:
         data_keys = list(data.keys())
@@ -196,7 +155,7 @@ class EventService:
         
     @staticmethod
     def rename_columns(data: dict, origin_columns: list, target_columns: list) -> dict:
-        mapping = dict(zip(target_columns, origin_columns))
+        mapping = dict(zip(origin_columns, target_columns))
         
         data_with_new_names = {
             mapping[key]: value for key, value in data.items() if key in mapping
@@ -226,44 +185,23 @@ class EventService:
             type_validators[expected_type](value, key)
 
     @staticmethod
-    def generate_event_msg(data: dict, event_type_id: str, dataset: str, tbl_events: str) -> str:
-        query = f"""
-            SELECT
-                event_type_story_message
-            FROM
-                `{dataset}.{tbl_events}`
-            WHERE event_type_id = @event_type_id
-                AND event_type_status = "active"
-            LIMIT 1;
-        """
-        
-        job_config = bigquery.QueryJobConfig(
-            query_parameters=[
-                bigquery.ScalarQueryParameter("event_type_id", "STRING", event_type_id)
-            ]
-        )
-
-        query_job = BQ_CLIENT.query(query, job_config=job_config)
-        result = query_job.result()
-        
-        try:
-            event_type_story_message = next(result).event_type_story_message
-        except StopIteration:
+    def create_event_msg(data: dict, event_msg_template: str) -> str:
+        if not data or not event_msg_template:
             return None
         
-        event_msg = event_type_story_message
-        event_keys = re.findall(r'\$(\w+)', event_type_story_message)
+        event_keys = re.findall(r'\$(\w+)', event_msg_template)
         if not event_keys:
             return None
-        
+
+        event_msg = event_msg_template
         for key in event_keys:
             if key in data:
                 event_msg = event_msg.replace(f"${key}", str(data[key]))
 
         return event_msg
-
+        
     @staticmethod
-    def ingest_data(data: dict, table: str, uuid_event: str, event_msg: str = None) -> None:
+    def ingest_data(data: dict, table: str, uuid_event: str, event_msg: str, project_id: str) -> None:
         data['uuid_evento_origen'] = uuid_event
         data['evento_origen_mensaje'] = event_msg if event_msg is not None else ""
         
@@ -275,7 +213,7 @@ class EventService:
         to_gbq(
             df,
             destination_table=table,
-            project_id=current_app.config.get("PROJECT_ID"),
+            project_id=project_id,
             if_exists='append',
             api_method="load_csv"
         )
@@ -284,7 +222,7 @@ class EventService:
         return None
 
     @staticmethod
-    def update_event(uuid_event: str, dataset: str, tbl_ingestion_event: str, processing_stage: int = None) -> None:
+    def update_event(uuid_event: str, dataset: str, tbl_ingestion_event: str, processing_stage: int) -> None:
         set_clauses = []
 
         if processing_stage is not None:

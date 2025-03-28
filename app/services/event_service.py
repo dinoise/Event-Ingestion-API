@@ -192,11 +192,11 @@ class EventService:
         event_keys = re.findall(r'\$(\w+)', event_msg_template)
         if not event_keys:
             return None
-        
-        event_msg = None
+
+        event_msg = event_msg_template
         for key in event_keys:
             if key in data:
-                event_msg = event_msg_template.replace(f"${key}", str(data[key]))
+                event_msg = event_msg.replace(f"${key}", str(data[key]))
 
         return event_msg
         

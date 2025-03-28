@@ -1,5 +1,3 @@
-from google.api_core.exceptions import GoogleAPIError
-
 from threading import Thread
 
 from uuid import uuid4
@@ -27,10 +25,6 @@ class EventController:
         # Getting the source and tipe information
         source_id = request.args.get('source')
         event_type_id = request.args.get('type')
-
-        # Getting the body of the request
-        data = request.get_json()
-
         if not source_id or not event_type_id:
             return jsonify({
                 "status": 400,
@@ -38,6 +32,8 @@ class EventController:
                 "message": "Params 'source' y 'type' are required."
             }), 400
         
+        # Getting the body of the request
+        data = request.get_json()
         if not data:
             return jsonify({
                 "status": 400,

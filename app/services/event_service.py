@@ -147,9 +147,9 @@ class EventService:
         } for m in mappings]
     
     @staticmethod
-    def validate_columns(data: dict, target_columns: list) -> None:
+    def validate_columns(data: dict, origin_columns: list) -> None:
         data_keys = list(data.keys())
-        missing_columns = [col for col in target_columns if col not in data_keys]
+        missing_columns = [col for col in origin_columns if col not in data_keys]
         if missing_columns:
             raise Exception(f"Columns missing: {missing_columns}")
         

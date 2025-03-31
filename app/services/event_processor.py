@@ -36,7 +36,7 @@ class EventProcessor:
 
     def finalize_event(self, event_uuid: str, stage: int, status: str = "", message: str = "") -> None:
         """
-        Finalizes an event with optional logging based on error flag
+        Finalizes an event with optional logging
         """
         try:
             # Wait for ingestion if needed

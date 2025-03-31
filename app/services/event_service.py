@@ -143,7 +143,8 @@ class EventService:
             'mapping_origin_column': m.mapping_origin_column,
             'mapping_target_table': m.mapping_target_table,
             'mapping_target_column': m.mapping_target_column,
-            'mapping_data_type': m.mapping_data_type
+            'mapping_data_type': m.mapping_data_type,
+            'mapping_nullable': m.mapping_nullable
         } for m in mappings]
     
     @staticmethod

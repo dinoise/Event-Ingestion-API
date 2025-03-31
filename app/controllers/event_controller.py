@@ -116,6 +116,7 @@ class EventController:
         target_columns = []
         origin_columns = []
         target_table = None
+        nullable_values = {}
 
         for row in mapping:
             if not target_table:
@@ -126,9 +127,10 @@ class EventController:
                 origin_columns.append(mapping_origin_column)
                 target_columns.append(mapping_target_column)
                 target_labels_types[mapping_target_column] = row.get("mapping_data_type")
-        
+                nullable_values[mapping_origin_column] = row.get("mapping_nullable")
         
         # TODO validate Nullable columns and create a list with the non-nullable componentes
+        print(nullable_values)
 
         try:
             EventService.validate_columns(data, origin_columns)

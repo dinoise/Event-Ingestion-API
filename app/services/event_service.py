@@ -1,12 +1,16 @@
+# Aux libraries
 import re
 import pandas as pd
+from pandas_gbq import to_gbq
+from datetime import datetime, timezone
 
-from flask import current_app
+# GCP Libraries
 from google.cloud import bigquery
 
-from pandas_gbq import to_gbq
+# Utils
 from utils.utils import BQ_CLIENT, _raise_type_error
 
+# Models
 from models.event_type import EventType
 from models.source import Source
 from models.event_mapping import EventMapping
@@ -81,7 +85,7 @@ class EventService:
                 event_payload_file_name,
                 event_payload_format,
                 event_payload_total_records,
-                ingestion_event_processing_stage_id,
+                ingestion_event_processing_stage,
                 ingestion_event_source,
                 ingestion_event_is_standard,
                 custom_field_structure,
@@ -96,7 +100,7 @@ class EventService:
                 CAST(NULL AS STRING),
                 'json',
                 1,
-                3,
+                'PROCESSING',
                 'api',
                 TRUE,
                 'pointer to metadata: schema.catalog.table(s)',
@@ -223,21 +227,26 @@ class EventService:
         return None
 
     @staticmethod
-    def update_event(uuid_event: str, dataset: str, tbl_ingestion_event: str, processing_stage: int) -> None:
+    def update_event(uuid_event: str, dataset: str, tbl_ingestion_event: str, processing_stage: str) -> None:
         set_clauses = []
 
         if processing_stage is not None:
-            set_clauses.append(f"ingestion_event_processing_stage_id = {processing_stage}")
+            set_clauses.append(f"ingestion_event_processing_stage = '{processing_stage}'")
 
+        if not set_clauses: return None
+        
+        set_clauses.append("event_timestamp_ingestion = @event_timestamp")
+        
         query = f"""
             UPDATE `{dataset}.{tbl_ingestion_event}` 
-            SET {', '.join(set_clauses)}, event_timestamp_ingestion = CURRENT_TIMESTAMP
+            SET {', '.join(set_clauses)}
             WHERE event_uuid = @event_uuid
         """
 
         job_config = bigquery.QueryJobConfig(
             query_parameters=[
-                bigquery.ScalarQueryParameter("event_uuid", "STRING", uuid_event)
+                bigquery.ScalarQueryParameter("event_uuid", "STRING", uuid_event),
+                bigquery.ScalarQueryParameter("event_timestamp", "TIMESTAMP", None if processing_stage == "ERROR" else datetime.now(timezone.utc))
             ]
         )
 

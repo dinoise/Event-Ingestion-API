@@ -103,7 +103,7 @@ class EventController:
 
             processor.finalize_event(
                 event_uuid=event_uuid,
-                stage=6,
+                stage="ERROR",
                 status="NO_MAPPING",
                 message=error_msg,
                 error=True
@@ -142,7 +142,7 @@ class EventController:
             
             processor.finalize_event(
                 event_uuid=event_uuid,
-                stage=6,
+                stage="ERROR",
                 status="VALIDATE_COLUMNS",
                 message=error_msg,
                 error=True
@@ -161,7 +161,7 @@ class EventController:
             
             processor.finalize_event(
                 event_uuid=event_uuid,
-                stage=6,
+                stage="ERROR",
                 status="RENAMING_COLUMNS",
                 message=error_msg,
                 error=True
@@ -180,7 +180,7 @@ class EventController:
             
             processor.finalize_event(
                 event_uuid=event_uuid,
-                stage=6,
+                stage="ERROR",
                 status="VALIDATE_DATATYPES",
                 message=error_msg,
                 error=True
@@ -211,7 +211,7 @@ class EventController:
 
         processor.finalize_event(
             event_uuid=event_uuid,
-            stage=2
+            stage="COMPLETED"
         )
 
         return jsonify({

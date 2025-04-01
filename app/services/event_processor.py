@@ -34,7 +34,7 @@ class EventProcessor:
         self.log_func = log_func
         self.ingestion_thread = ingestion_thread
 
-    def finalize_event(self, event_uuid: str, stage: int, status: str = "", message: str = "", error: bool = False) -> None:
+    def finalize_event(self, event_uuid: str, stage: str, status: str = "", message: str = "", error: bool = False) -> None:
         """
         Finalizes an event with optional logging
         """

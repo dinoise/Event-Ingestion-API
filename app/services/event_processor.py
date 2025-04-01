@@ -34,7 +34,7 @@ class EventProcessor:
         self.log_func = log_func
         self.ingestion_thread = ingestion_thread
 
-    def finalize_event(self, event_uuid: str, stage: int, status: str = "", message: str = "") -> None:
+    def finalize_event(self, event_uuid: str, stage: int, status: str = "", message: str = "", error: bool = False) -> None:
         """
         Finalizes an event with optional logging
         """
@@ -51,7 +51,7 @@ class EventProcessor:
             update_thread.start()
 
             # Conditional logging
-            if self.log_func and self.log_table:
+            if error:
                 log_thread = Thread(
                     target=self.log_func,
                     args=(event_uuid, status, message, self.dataset, self.log_table)

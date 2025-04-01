@@ -50,13 +50,16 @@ class EventProcessor:
             )
             update_thread.start()
 
-            # Conditional logging
-            if error:
-                log_thread = Thread(
-                    target=self.log_func,
-                    args=(event_uuid, status, message, self.dataset, self.log_table)
-                )
-                log_thread.start()
+            if not error: return None
+            
+            # Logging of errors
+            log_thread = Thread(
+                target=self.log_func,
+                args=(event_uuid, status, message, self.dataset, self.log_table)
+            )
+            log_thread.start()
+
+            return None
 
         except Exception as e:
             current_app.logger.error(f"Error finalizing event {event_uuid}: {str(e)}")

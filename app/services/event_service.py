@@ -152,11 +152,22 @@ class EventService:
         } for m in mappings]
     
     @staticmethod
-    def validate_columns(data: dict, origin_columns: list) -> None:
-        data_keys = list(data.keys())
-        missing_columns = [col for col in origin_columns if col not in data_keys]
-        if missing_columns:
-            raise Exception(f"Columns missing: {missing_columns}")
+    def validate_columns(data: dict, origin_columns: list, nullable_values: dict) -> None:
+        errors = []
+    
+        for col in origin_columns:
+            # Verify if the columns is not present
+            if col not in data:
+                if not nullable_values.get(col, False):
+                    errors.append(f"Missing: {col}")
+                continue
+            
+            # Verify if the value is null
+            if not data[col] and data[col] != 0 and data[col] is not False:
+                errors.append(f"Empty: {col}")
+        
+        if errors:
+            raise Exception("Validation errors: " + ", ".join(errors))
         
     @staticmethod
     def rename_columns(data: dict, origin_columns: list, target_columns: list) -> dict:

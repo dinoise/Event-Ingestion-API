@@ -132,11 +132,8 @@ class EventController:
                 target_labels_types[mapping_target_column] = row.get("mapping_data_type")
                 nullable_values[mapping_origin_column] = row.get("mapping_nullable")
         
-        # TODO validate Nullable columns and create a list with the non-nullable componentes
-        print(nullable_values)
-
         try:
-            EventService.validate_columns(data, origin_columns)
+            EventService.validate_columns(data, origin_columns, nullable_values)
         except Exception as e:
             error_msg = f"Exception validating columns: {e}"
             

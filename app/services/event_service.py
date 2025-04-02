@@ -154,20 +154,26 @@ class EventService:
     @staticmethod
     def validate_columns(data: dict, origin_columns: list, nullable_values: dict) -> None:
         errors = []
-    
+        
         for col in origin_columns:
             # Verify if the columns is not present
             if col not in data:
                 if not nullable_values.get(col, False):
-                    errors.append(f"Missing: {col}")
+                    errors.append({
+                        "type": "MissingError",
+                        "column": col
+                    })
                 continue
             
             # Verify if the value is null
             if not data[col] and data[col] != 0 and data[col] is not False:
-                errors.append(f"Empty: {col}")
+                errors.append({
+                    "type": "EmptyError",
+                    "column": col
+                })
         
         if errors:
-            raise Exception("Validation errors: " + ", ".join(errors))
+            raise ValueError(errors)
         
     @staticmethod
     def rename_columns(data: dict, origin_columns: list, target_columns: list) -> dict:
@@ -181,24 +187,41 @@ class EventService:
 
     @staticmethod
     def validate_data_types(data: dict, target_labels_types: dict) -> None:
+        errors = []
+        
         type_validators = {
-            'STRING': lambda v, k: isinstance(v, str) or _raise_type_error(k, 'STRING'),
-            'INT64': lambda v, k: isinstance(v, int) or _raise_type_error(k, 'INT64'),
-            'FLOAT64': lambda v, k: isinstance(v, float) or _raise_type_error(k, 'FLOAT64'),
-            'FLOAT': lambda v, k: isinstance(v, float) or _raise_type_error(k, 'FLOAT64'),
-            'GEOGRAPHY': lambda v, k: (re.match(r'^-?\d+(\.\d+)?,\s*-?\d+(\.\d+)?$', v) 
-                                       or _raise_type_error(k, 'GEOGRAPHY'))
+            'STRING': lambda v, k: isinstance(v, str),
+            'INT64': lambda v, k: isinstance(v, int),
+            'FLOAT64': lambda v, k: isinstance(v, float),
+            'FLOAT': lambda v, k: isinstance(v, float),
+            'GEOGRAPHY': lambda v, k: bool(re.match(r'^-?\d+(\.\d+)?,\s*-?\d+(\.\d+)?$', v)) if isinstance(v, str) else False
         }
 
         for key, value in data.items():
             expected_type = target_labels_types.get(key)
+            
             if not expected_type:
-                raise ValueError(f"Datatype of target label not found")
+                errors.append({
+                    "type": "DataTypeNotFoundError",
+                    "column": key
+                })
+                continue
                 
             if expected_type not in type_validators:
-                raise ValueError(f"Datatype not supported: {expected_type}")
+                errors.append({
+                    "type": "UnsupportedTypeError",
+                    "column": key
+                })
+                continue
                 
-            type_validators[expected_type](value, key)
+            if not type_validators[expected_type](value, key):
+                errors.append({
+                    "type": "TypeMismatchError",
+                    "column": key
+                })
+    
+        if errors:
+            raise ValueError(errors)
 
     @staticmethod
     def create_event_msg(data: dict, event_msg_template: str) -> str:

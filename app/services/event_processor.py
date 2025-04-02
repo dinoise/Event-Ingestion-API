@@ -33,6 +33,11 @@ class EventProcessor:
         self.update_func = update_func
         self.log_func = log_func
         self.ingestion_thread = ingestion_thread
+        self.record_processing_json = None
+
+    def set_record_processing_json(self, record_json: dict) -> None:
+        self.record_processing_json = record_json
+        return None
 
     def finalize_event(self, event_uuid: str, stage: str, status: str = "", message: str = "", error: bool = False) -> None:
         """
@@ -55,7 +60,7 @@ class EventProcessor:
             # Logging of errors
             log_thread = Thread(
                 target=self.log_func,
-                args=(event_uuid, status, message, self.dataset, self.log_table)
+                args=(event_uuid, status, message, self.record_processing_json, self.dataset, self.log_table)
             )
             log_thread.start()
 

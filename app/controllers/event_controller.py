@@ -100,11 +100,14 @@ class EventController:
         mapping = EventService.get_mapping_by_event_type_id(event_type_id)
         if not mapping:
             error_msg = "No mapping for this event"
+            result = "NO_MAPPING"
+            error_list = [{"type": result, "column": None}]
 
+            processor.set_record_processing_json(error_list)
             processor.finalize_event(
                 event_uuid=event_uuid,
                 stage="ERROR",
-                status="NO_MAPPING",
+                status=result,
                 message=error_msg,
                 error=True
             )
@@ -112,6 +115,7 @@ class EventController:
             return jsonify({
                 "status": 500,
                 "code": "error",
+                "errors": error_list,
                 "message": error_msg
             }), 500
         
@@ -124,6 +128,7 @@ class EventController:
         for row in mapping:
             if not target_table:
                 target_table = row.get("mapping_target_table")
+                continue
             mapping_origin_column = row.get("mapping_origin_column")
             mapping_target_column = row.get("mapping_target_column")
             if mapping_origin_column and mapping_target_column:
@@ -134,9 +139,30 @@ class EventController:
         
         try:
             EventService.validate_columns(data, origin_columns, nullable_values)
-        except Exception as e:
+        except ValueError as e:
+            error_msg = "Error validating columns"
+            result = "VALIDATE_COLUMNS"
+            error_list = e.args[0]  
+
+            processor.set_record_processing_json(error_list)
+            processor.finalize_event(
+                event_uuid=event_uuid,
+                stage="ERROR",
+                status=result,
+                message=error_msg,
+                error=True
+            )
+
+            return jsonify({
+                "status": 500,
+                "code": "error",
+                "errors": error_list,
+                "message": error_msg
+            }), 500
+        except Exception as e:            
             error_msg = f"Exception validating columns: {e}"
             
+            processor.set_record_processing_json({})
             processor.finalize_event(
                 event_uuid=event_uuid,
                 stage="ERROR",
@@ -148,6 +174,7 @@ class EventController:
             return jsonify({
                 "status": 500,
                 "code": "error",
+                "errors": [],
                 "message": error_msg
             }), 500
         
@@ -155,11 +182,13 @@ class EventController:
             data_with_new_names = EventService.rename_columns(data, origin_columns, target_columns)
         except Exception as e:
             error_msg = f"Exception renaming columns: {e}"
+            result = "RENAMING_COLUMNS"
             
+            processor.set_record_processing_json({})
             processor.finalize_event(
                 event_uuid=event_uuid,
                 stage="ERROR",
-                status="RENAMING_COLUMNS",
+                status=result,
                 message=error_msg,
                 error=True
             )
@@ -167,18 +196,22 @@ class EventController:
             return jsonify({
                 "status": 500,
                 "code": "error",
+                "errors": [],
                 "message": error_msg
             }), 500
         
         try:
             EventService.validate_data_types(data_with_new_names, target_labels_types)
-        except Exception as e:
-            error_msg = f"Exception validating data types: {e}"
-            
+        except ValueError as e:
+            error_msg = "Error validating datatypes"
+            result = "VALIDATE_DATATYPES"
+            error_list = e.args[0]  
+
+            processor.set_record_processing_json(error_list)
             processor.finalize_event(
                 event_uuid=event_uuid,
                 stage="ERROR",
-                status="VALIDATE_DATATYPES",
+                status=result,
                 message=error_msg,
                 error=True
             )
@@ -186,6 +219,26 @@ class EventController:
             return jsonify({
                 "status": 500,
                 "code": "error",
+                "errors": error_list,
+                "message": error_msg
+            }), 500
+        except Exception as e:
+            error_msg = f"Exception validating datatypes: {e}"
+            result = "VALIDATE_DATATYPES"
+            
+            processor.set_record_processing_json({})
+            processor.finalize_event(
+                event_uuid=event_uuid,
+                stage="ERROR",
+                status=result,
+                message=error_msg,
+                error=True
+            )
+
+            return jsonify({
+                "status": 500,
+                "code": "error",
+                "errors": [],
                 "message": error_msg
             }), 500
 

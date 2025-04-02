@@ -1,10 +1,12 @@
-from flask import current_app
+# GCP Libraries
 from google.cloud import bigquery
-from utils.utils import BQ_CLIENT, get_secret
-
-from uuid import uuid4
-
 from google.api_core.exceptions import GoogleAPIError
+
+# Utils
+from utils.utils import BQ_CLIENT
+
+# Aux libraries
+from uuid import uuid4
 
 class DatabaseLogger:
     """
@@ -15,7 +17,7 @@ class DatabaseLogger:
     """
 
     @staticmethod
-    def log_to_db(event_uuid: str, processing_result: str, processing_msg: str, dataset_delivernow, tbl_proc_log) -> str:
+    def log_to_db(event_uuid: str, processing_result: str, processing_msg: str, processing_json: dict, dataset_delivernow, tbl_proc_log) -> str:
         """
         Logs a processing event to the database.
 
@@ -43,14 +45,14 @@ class DatabaseLogger:
                 record_processing_uuid,
                 record_processing_result, 
                 record_processing_message, 
-                record_processing_timestamp
+                record_processing_json
             )
             VALUES (
                 @event_uuid,
                 @record_uuid,
                 @processing_result,
                 @processing_msg,
-                CURRENT_TIMESTAMP()
+                @processing_json
             );
         """
 
@@ -59,7 +61,8 @@ class DatabaseLogger:
                 bigquery.ScalarQueryParameter("event_uuid", "STRING", event_uuid),
                 bigquery.ScalarQueryParameter("record_uuid", "STRING", record_uuid),
                 bigquery.ScalarQueryParameter("processing_result", "STRING", processing_result),
-                bigquery.ScalarQueryParameter("processing_msg", "STRING", processing_msg)
+                bigquery.ScalarQueryParameter("processing_msg", "STRING", processing_msg),
+                bigquery.ScalarQueryParameter("processing_json", "JSON", processing_json)
             ]
         )
 

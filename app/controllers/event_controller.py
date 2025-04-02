@@ -1,8 +1,15 @@
-from threading import Thread
-
-from uuid import uuid4
+# Flask libraries
 from flask import jsonify, request, current_app
+
+# Aux libraries
+from threading import Thread
+from uuid import uuid4
+
+# Services
+from services.event_processor import EventProcessor
 from services.event_service import EventService
+
+# Utils
 from utils.database_logger import DatabaseLogger
 from utils.utils import get_secret
 
@@ -41,8 +48,6 @@ class EventController:
                 "message": "No data to ingest."
             }), 400
         
-        DATASET_DELIVERNOW = get_secret( current_app.config.get("DATASET_DELIVERNOW") )
-
         event_data = EventService.get_event_by_id(event_type_id)
         if not event_data:
             return jsonify({
@@ -59,9 +64,12 @@ class EventController:
                 "message": "Source not found."
             }), 404
     
-        # Create a register in ingestion_event 
-        event_uuid = str(uuid4())
+        DATASET_DELIVERNOW = get_secret( current_app.config.get("DATASET_DELIVERNOW") )
         TBL_INGESTION_EVENT = get_secret( current_app.config.get("TBL_INGESTION_EVENT") )
+        
+        event_uuid = str(uuid4())
+        
+        # Create a register in ingestion_event 
         try:
             thread_ingestion_event = Thread(
                 target=EventService.insert_ingestion_event,
@@ -76,28 +84,37 @@ class EventController:
                 "code": "error",
                 "message": error_msg
             }), 500
-                
+        
+        # Initiation of the Event Processor. This instance just process the finalization
+        # of the event, updating the stage of the event and creating the log if necessary
+        TBL_PROC_LOG = get_secret( current_app.config.get("TBL_PROC_LOG") )
+        processor = EventProcessor(
+            dataset=DATASET_DELIVERNOW,
+            ingestion_table=TBL_INGESTION_EVENT,
+            log_table=TBL_PROC_LOG,
+            update_func=EventService.update_event,
+            log_func=DatabaseLogger.log_to_db,
+            ingestion_thread=thread_ingestion_event
+        )
+
         mapping = EventService.get_mapping_by_event_type_id(event_type_id)
         if not mapping:
             error_msg = "No mapping for this event"
-            thread_ingestion_event.join()
+            result = "NO_MAPPING"
 
-            thread_update_event = Thread(
-                    target=EventService.update_event,
-                    args=(event_uuid, DATASET_DELIVERNOW, TBL_INGESTION_EVENT, 6)
-                )
-            thread_update_event.start()
-
-            TBL_PROC_LOG = get_secret( current_app.config.get("TBL_PROC_LOG") )
-            thread_log_to_db = Thread(
-                    target=DatabaseLogger.log_to_db,
-                    args=(event_uuid, "NO_MAPPING", error_msg, DATASET_DELIVERNOW, TBL_PROC_LOG)
-                )
-            thread_log_to_db.start()
+            processor.set_record_processing_json({})
+            processor.finalize_event(
+                event_uuid=event_uuid,
+                stage="ERROR",
+                status=result,
+                message=error_msg,
+                error=True
+            )
 
             return jsonify({
                 "status": 500,
                 "code": "error",
+                "errors": [],
                 "message": error_msg
             }), 500
         
@@ -105,39 +122,58 @@ class EventController:
         target_columns = []
         origin_columns = []
         target_table = None
+        nullable_values = {}
 
         for row in mapping:
             if not target_table:
                 target_table = row.get("mapping_target_table")
+                continue
             mapping_origin_column = row.get("mapping_origin_column")
             mapping_target_column = row.get("mapping_target_column")
             if mapping_origin_column and mapping_target_column:
                 origin_columns.append(mapping_origin_column)
                 target_columns.append(mapping_target_column)
                 target_labels_types[mapping_target_column] = row.get("mapping_data_type")
+                nullable_values[mapping_origin_column] = row.get("mapping_nullable")
         
         try:
-            EventService.validate_columns(data, origin_columns)
-        except Exception as e:
-            error_msg = f"Exception validating columns: {e}"
-            thread_ingestion_event.join()
-            
-            thread_update_event = Thread(
-                    target=EventService.update_event,
-                    args=(event_uuid, DATASET_DELIVERNOW, TBL_INGESTION_EVENT, 6)
-                )
-            thread_update_event.start()
+            EventService.validate_columns(data, origin_columns, nullable_values)
+        except ValueError as e:
+            error_msg = "Error validating columns"
+            result = "VALIDATE_COLUMNS"
+            error_list = e.args[0]  
 
-            TBL_PROC_LOG = get_secret( current_app.config.get("TBL_PROC_LOG") )
-            thread_log_to_db = Thread(
-                    target=DatabaseLogger.log_to_db,
-                    args=(event_uuid, "VALIDATE_COLUMNS", error_msg, DATASET_DELIVERNOW, TBL_PROC_LOG)
-                )
-            thread_log_to_db.start()
+            processor.set_record_processing_json(error_list)
+            processor.finalize_event(
+                event_uuid=event_uuid,
+                stage="ERROR",
+                status=result,
+                message=error_msg,
+                error=True
+            )
 
             return jsonify({
                 "status": 500,
                 "code": "error",
+                "errors": error_list,
+                "message": error_msg
+            }), 500
+        except Exception as e:            
+            error_msg = f"Exception validating columns: {e}"
+            
+            processor.set_record_processing_json({})
+            processor.finalize_event(
+                event_uuid=event_uuid,
+                stage="ERROR",
+                status="VALIDATE_COLUMNS",
+                message=error_msg,
+                error=True
+            )
+
+            return jsonify({
+                "status": 500,
+                "code": "error",
+                "errors": [],
                 "message": error_msg
             }), 500
         
@@ -145,49 +181,63 @@ class EventController:
             data_with_new_names = EventService.rename_columns(data, origin_columns, target_columns)
         except Exception as e:
             error_msg = f"Exception renaming columns: {e}"
-            thread_ingestion_event.join()
+            result = "RENAMING_COLUMNS"
             
-            thread_update_event = Thread(
-                    target=EventService.update_event,
-                    args=(event_uuid, DATASET_DELIVERNOW, TBL_INGESTION_EVENT, 6)
-                )
-            thread_update_event.start()
-
-            TBL_PROC_LOG = get_secret( current_app.config.get("TBL_PROC_LOG") )
-            thread_log_to_db = Thread(
-                    target=DatabaseLogger.log_to_db,
-                    args=(event_uuid, "RENAMING_COLUMNS", error_msg, DATASET_DELIVERNOW, TBL_PROC_LOG)
-                )
-            thread_log_to_db.start()
+            processor.set_record_processing_json({})
+            processor.finalize_event(
+                event_uuid=event_uuid,
+                stage="ERROR",
+                status=result,
+                message=error_msg,
+                error=True
+            )
 
             return jsonify({
                 "status": 500,
                 "code": "error",
+                "errors": [],
                 "message": error_msg
             }), 500
         
         try:
             EventService.validate_data_types(data_with_new_names, target_labels_types)
-        except Exception as e:
-            error_msg = f"Exception validating data types: {e}"
-            thread_ingestion_event.join()
-            
-            thread_update_event = Thread(
-                    target=EventService.update_event,
-                    args=(event_uuid, DATASET_DELIVERNOW, TBL_INGESTION_EVENT, 6)
-                )
-            thread_update_event.start()
+        except ValueError as e:
+            error_msg = "Error validating datatypes"
+            result = "VALIDATE_DATATYPES"
+            error_list = e.args[0]  
 
-            TBL_PROC_LOG = get_secret( current_app.config.get("TBL_PROC_LOG") )
-            thread_log_to_db = Thread(
-                    target=DatabaseLogger.log_to_db,
-                    args=(event_uuid, "VALIDATE_DATATYPES", error_msg, DATASET_DELIVERNOW, TBL_PROC_LOG)
-                )
-            thread_log_to_db.start()
+            processor.set_record_processing_json(error_list)
+            processor.finalize_event(
+                event_uuid=event_uuid,
+                stage="ERROR",
+                status=result,
+                message=error_msg,
+                error=True
+            )
 
             return jsonify({
                 "status": 500,
                 "code": "error",
+                "errors": error_list,
+                "message": error_msg
+            }), 500
+        except Exception as e:
+            error_msg = f"Exception validating datatypes: {e}"
+            result = "VALIDATE_DATATYPES"
+            
+            processor.set_record_processing_json({})
+            processor.finalize_event(
+                event_uuid=event_uuid,
+                stage="ERROR",
+                status=result,
+                message=error_msg,
+                error=True
+            )
+
+            return jsonify({
+                "status": 500,
+                "code": "error",
+                "errors": [],
                 "message": error_msg
             }), 500
 
@@ -208,12 +258,10 @@ class EventController:
                 "message": error_msg
             }), 500
 
-        thread_ingestion_event.join()
-        thread_update_event = Thread(
-                target=EventService.update_event,
-                args=(event_uuid, DATASET_DELIVERNOW, TBL_INGESTION_EVENT, 2)
-            )
-        thread_update_event.start()
+        processor.finalize_event(
+            event_uuid=event_uuid,
+            stage="COMPLETED"
+        )
 
         return jsonify({
             "status": 200,

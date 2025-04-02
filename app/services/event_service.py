@@ -1,12 +1,16 @@
+# Aux libraries
 import re
 import pandas as pd
+from pandas_gbq import to_gbq
+from datetime import datetime, timezone
 
-from flask import current_app
+# GCP Libraries
 from google.cloud import bigquery
 
-from pandas_gbq import to_gbq
+# Utils
 from utils.utils import BQ_CLIENT, _raise_type_error
 
+# Models
 from models.event_type import EventType
 from models.source import Source
 from models.event_mapping import EventMapping
@@ -81,7 +85,7 @@ class EventService:
                 event_payload_file_name,
                 event_payload_format,
                 event_payload_total_records,
-                ingestion_event_processing_stage_id,
+                ingestion_event_processing_stage,
                 ingestion_event_source,
                 ingestion_event_is_standard,
                 custom_field_structure,
@@ -96,7 +100,7 @@ class EventService:
                 CAST(NULL AS STRING),
                 'json',
                 1,
-                3,
+                'PROCESSING',
                 'api',
                 TRUE,
                 'pointer to metadata: schema.catalog.table(s)',
@@ -143,15 +147,33 @@ class EventService:
             'mapping_origin_column': m.mapping_origin_column,
             'mapping_target_table': m.mapping_target_table,
             'mapping_target_column': m.mapping_target_column,
-            'mapping_data_type': m.mapping_data_type
+            'mapping_data_type': m.mapping_data_type,
+            'mapping_nullable': m.mapping_nullable
         } for m in mappings]
     
     @staticmethod
-    def validate_columns(data: dict, target_columns: list) -> None:
-        data_keys = list(data.keys())
-        missing_columns = [col for col in target_columns if col not in data_keys]
-        if missing_columns:
-            raise Exception(f"Columns missing: {missing_columns}")
+    def validate_columns(data: dict, origin_columns: list, nullable_values: dict) -> None:
+        errors = []
+        
+        for col in origin_columns:
+            # Verify if the columns is not present
+            if col not in data:
+                if not nullable_values.get(col, False):
+                    errors.append({
+                        "type": "MissingError",
+                        "column": col
+                    })
+                continue
+            
+            # Verify if the value is null
+            if not data[col] and data[col] != 0 and data[col] is not False:
+                errors.append({
+                    "type": "EmptyError",
+                    "column": col
+                })
+        
+        if errors:
+            raise ValueError(errors)
         
     @staticmethod
     def rename_columns(data: dict, origin_columns: list, target_columns: list) -> dict:
@@ -165,24 +187,41 @@ class EventService:
 
     @staticmethod
     def validate_data_types(data: dict, target_labels_types: dict) -> None:
+        errors = []
+        
         type_validators = {
-            'STRING': lambda v, k: isinstance(v, str) or _raise_type_error(k, 'STRING'),
-            'INT64': lambda v, k: isinstance(v, int) or _raise_type_error(k, 'INT64'),
-            'FLOAT64': lambda v, k: isinstance(v, float) or _raise_type_error(k, 'FLOAT64'),
-            'FLOAT': lambda v, k: isinstance(v, float) or _raise_type_error(k, 'FLOAT64'),
-            'GEOGRAPHY': lambda v, k: (re.match(r'^-?\d+(\.\d+)?,\s*-?\d+(\.\d+)?$', v) 
-                                       or _raise_type_error(k, 'GEOGRAPHY'))
+            'STRING': lambda v, k: isinstance(v, str),
+            'INT64': lambda v, k: isinstance(v, int),
+            'FLOAT64': lambda v, k: isinstance(v, float),
+            'FLOAT': lambda v, k: isinstance(v, float),
+            'GEOGRAPHY': lambda v, k: bool(re.match(r'^-?\d+(\.\d+)?,\s*-?\d+(\.\d+)?$', v)) if isinstance(v, str) else False
         }
 
         for key, value in data.items():
             expected_type = target_labels_types.get(key)
+            
             if not expected_type:
-                raise ValueError(f"Datatype of target label not found")
+                errors.append({
+                    "type": "DataTypeNotFoundError",
+                    "column": key
+                })
+                continue
                 
             if expected_type not in type_validators:
-                raise ValueError(f"Datatype not supported: {expected_type}")
+                errors.append({
+                    "type": "UnsupportedTypeError",
+                    "column": key
+                })
+                continue
                 
-            type_validators[expected_type](value, key)
+            if not type_validators[expected_type](value, key):
+                errors.append({
+                    "type": "TypeMismatchError",
+                    "column": key
+                })
+    
+        if errors:
+            raise ValueError(errors)
 
     @staticmethod
     def create_event_msg(data: dict, event_msg_template: str) -> str:
@@ -222,21 +261,26 @@ class EventService:
         return None
 
     @staticmethod
-    def update_event(uuid_event: str, dataset: str, tbl_ingestion_event: str, processing_stage: int) -> None:
+    def update_event(uuid_event: str, dataset: str, tbl_ingestion_event: str, processing_stage: str) -> None:
         set_clauses = []
 
         if processing_stage is not None:
-            set_clauses.append(f"ingestion_event_processing_stage_id = {processing_stage}")
+            set_clauses.append(f"ingestion_event_processing_stage = '{processing_stage}'")
 
+        if not set_clauses: return None
+        
+        set_clauses.append("event_timestamp_ingestion = @event_timestamp")
+        
         query = f"""
             UPDATE `{dataset}.{tbl_ingestion_event}` 
-            SET {', '.join(set_clauses)}, event_timestamp_ingestion = CURRENT_TIMESTAMP
+            SET {', '.join(set_clauses)}
             WHERE event_uuid = @event_uuid
         """
 
         job_config = bigquery.QueryJobConfig(
             query_parameters=[
-                bigquery.ScalarQueryParameter("event_uuid", "STRING", uuid_event)
+                bigquery.ScalarQueryParameter("event_uuid", "STRING", uuid_event),
+                bigquery.ScalarQueryParameter("event_timestamp", "TIMESTAMP", None if processing_stage == "ERROR" else datetime.now(timezone.utc))
             ]
         )
 

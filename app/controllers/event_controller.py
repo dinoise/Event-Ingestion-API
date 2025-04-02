@@ -101,9 +101,8 @@ class EventController:
         if not mapping:
             error_msg = "No mapping for this event"
             result = "NO_MAPPING"
-            error_list = [{"type": result, "column": None}]
 
-            processor.set_record_processing_json(error_list)
+            processor.set_record_processing_json({})
             processor.finalize_event(
                 event_uuid=event_uuid,
                 stage="ERROR",
@@ -115,7 +114,7 @@ class EventController:
             return jsonify({
                 "status": 500,
                 "code": "error",
-                "errors": error_list,
+                "errors": [],
                 "message": error_msg
             }), 500
         

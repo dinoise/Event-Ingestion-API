@@ -97,12 +97,11 @@ class EventController:
             ingestion_thread=thread_ingestion_event
         )
 
-        mapping = EventService.get_mapping_by_event_type_id(event_type_id)
+        mapping = EventService.get_mapping_by_type_source_id(event_type_id, source_id)
         if not mapping:
             error_msg = "No mapping for this event"
             result = "NO_MAPPING"
 
-            processor.set_record_processing_json({})
             processor.finalize_event(
                 event_uuid=event_uuid,
                 stage="ERROR",
@@ -112,29 +111,46 @@ class EventController:
             )
 
             return jsonify({
-                "status": 500,
+                "status": 404,
                 "code": "error",
                 "errors": [],
                 "message": error_msg
-            }), 500
+            }), 404
         
-        target_labels_types = {}
-        target_columns = []
+        mapping_id = mapping.get('event_mapping_id', None)
+        mapping_cols = EventService.get_mapping_columns_by_id(mapping_id)
+        if not mapping_cols:
+            error_msg = "No columns for this mapping"
+            result = "NO_COLUMNS"
+
+            processor.finalize_event(
+                event_uuid=event_uuid,
+                stage="ERROR",
+                status=result,
+                message=error_msg,
+                error=True
+            )
+
+            return jsonify({
+                "status": 404,
+                "code": "error",
+                "errors": [],
+                "message": error_msg
+            }), 404
+        
+        target_table = f"{mapping.get('event_mapping_target_dataset')}.{mapping.get('event_mapping_target_table')}"
         origin_columns = []
-        target_table = None
+        target_columns = []
+        target_labels_types = {}
         nullable_values = {}
 
-        for row in mapping:
-            if not target_table:
-                target_table = row.get("mapping_target_table")
-                continue
-            mapping_origin_column = row.get("mapping_origin_column")
-            mapping_target_column = row.get("mapping_target_column")
-            if mapping_origin_column and mapping_target_column:
-                origin_columns.append(mapping_origin_column)
-                target_columns.append(mapping_target_column)
-                target_labels_types[mapping_target_column] = row.get("mapping_data_type")
-                nullable_values[mapping_origin_column] = row.get("mapping_nullable")
+        for row in mapping_cols:
+            origin_col, target_col = row.get("mapping_origin_column"), row.get("mapping_target_column")
+            if origin_col and target_col:
+                origin_columns.append(origin_col)
+                target_columns.append(target_col)
+                target_labels_types[target_col] = row.get("mapping_data_type")
+                nullable_values[origin_col] = row.get("mapping_nullable")
         
         try:
             EventService.validate_columns(data, origin_columns, nullable_values)

@@ -8,12 +8,13 @@ from datetime import datetime, timezone
 from google.cloud import bigquery
 
 # Utils
-from utils.utils import BQ_CLIENT, _raise_type_error
+from utils.utils import BQ_CLIENT
 
 # Models
 from models.event_type import EventType
 from models.source import Source
 from models.event_mapping import EventMapping
+from models.event_mapping_columns import EventMappingColumns
 
 class EventService:
     """
@@ -132,27 +133,50 @@ class EventService:
         return None
 
     @staticmethod
-    def get_mapping_by_event_type_id(event_type_id: int) -> list:
-        mappings = EventMapping.query.filter_by(
+    def get_mapping_by_type_source_id(event_type_id: int, source_id: int) -> dict:
+        if not event_type_id or not source_id:
+            return {}
+        
+        mapping = EventMapping.query.filter_by(
             event_type_id=event_type_id,
+            source_id=source_id,
+            event_mapping_status="ACTIVE"
+        ).first()
+        
+        if not mapping:
+            return {}
+        
+        return {
+            'event_mapping_id': mapping.event_mapping_id,
+            'event_mapping_target_dataset': mapping.event_mapping_target_dataset,
+            'event_mapping_target_table': mapping.event_mapping_target_table
+        }
+    
+    @staticmethod
+    def get_mapping_columns_by_id(event_mapping_id: int) -> list:
+        if not event_mapping_id:
+            return []
+        
+        columns = EventMappingColumns.query.filter_by(
+            event_mapping_id=event_mapping_id,
             mapping_target_status="ACTIVE"
         ).order_by(
-            EventMapping.mapping_sequence.asc()
+            EventMappingColumns.mapping_sequence.asc()
         ).all()
         
-        if not mappings:
+        if not columns:
             return []
         
         return [{
-            'mapping_origin_column': m.mapping_origin_column,
-            'mapping_target_table': m.mapping_target_table,
-            'mapping_target_column': m.mapping_target_column,
-            'mapping_data_type': m.mapping_data_type,
-            'mapping_nullable': m.mapping_nullable
-        } for m in mappings]
+            'mapping_origin_column': c.mapping_origin_column,
+            'mapping_target_column': c.mapping_target_column,
+            'mapping_data_type': c.mapping_data_type,
+            'mapping_nullable': c.mapping_nullable,
+            'mapping_validation_regex': c.mapping_validation_regex
+        } for c in columns]
     
     @staticmethod
-    def validate_columns(data: dict, origin_columns: list, nullable_values: dict) -> None:
+    def validate_columns(data: dict, origin_columns: list, nullable_values: dict, regex_validations: dict) -> None:
         errors = []
         
         for col in origin_columns:
@@ -171,6 +195,22 @@ class EventService:
                     "type": "EmptyError",
                     "column": col
                 })
+
+            # Veriying if there is a regex for this column to validate
+            if not regex_validations.get(col): continue                
+
+            # When there is a regex, validate it
+            try:
+                if not re.fullmatch(regex_validations[col], str(data[col])):
+                    errors.append({
+                        "type": "FormatError",
+                        "column": col
+                    })
+            except re.error:
+                errors.append({
+                    "type": "InvalidRegexError",
+                    "column": col
+                })
         
         if errors:
             raise ValueError(errors)
@@ -186,7 +226,7 @@ class EventService:
         return data_with_new_names
 
     @staticmethod
-    def validate_data_types(data: dict, target_labels_types: dict) -> None:
+    def validate_data_types(data: dict, origin_columns_types: dict) -> None:
         errors = []
         
         type_validators = {
@@ -198,7 +238,7 @@ class EventService:
         }
 
         for key, value in data.items():
-            expected_type = target_labels_types.get(key)
+            expected_type = origin_columns_types.get(key)
             
             if not expected_type:
                 errors.append({

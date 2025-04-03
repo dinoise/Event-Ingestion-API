@@ -141,7 +141,7 @@ class EventController:
         target_table = f"{mapping.get('event_mapping_target_dataset')}.{mapping.get('event_mapping_target_table')}"
         origin_columns = []
         target_columns = []
-        target_labels_types = {}
+        origin_columns_types = {}
         nullable_values = {}
         regex_validations = {}
 
@@ -150,7 +150,7 @@ class EventController:
             if origin_col and target_col:
                 origin_columns.append(origin_col)
                 target_columns.append(target_col)
-                target_labels_types[target_col] = row.get("mapping_data_type")
+                origin_columns_types[origin_col] = row.get("mapping_data_type")
                 nullable_values[origin_col] = row.get("mapping_nullable")
                 regex_validations[origin_col] = row.get("mapping_validation_regex")
         
@@ -193,30 +193,9 @@ class EventController:
                 "errors": [],
                 "message": error_msg
             }), 500
-        
+                
         try:
-            data_with_new_names = EventService.rename_columns(data, origin_columns, target_columns)
-        except Exception as e:
-            error_msg = f"Exception renaming columns: {e}"
-            result = "RENAMING_COLUMNS"
-            
-            processor.finalize_event(
-                event_uuid=event_uuid,
-                stage="ERROR",
-                status=result,
-                message=error_msg,
-                error=True
-            )
-
-            return jsonify({
-                "status": 500,
-                "code": "error",
-                "errors": [],
-                "message": error_msg
-            }), 500
-        
-        try:
-            EventService.validate_data_types(data_with_new_names, target_labels_types)
+            EventService.validate_data_types(data, origin_columns_types)
         except ValueError as e:
             error_msg = "Error validating datatypes"
             result = "VALIDATE_DATATYPES"
@@ -240,6 +219,27 @@ class EventController:
         except Exception as e:
             error_msg = f"Exception validating datatypes: {e}"
             result = "VALIDATE_DATATYPES"
+            
+            processor.finalize_event(
+                event_uuid=event_uuid,
+                stage="ERROR",
+                status=result,
+                message=error_msg,
+                error=True
+            )
+
+            return jsonify({
+                "status": 500,
+                "code": "error",
+                "errors": [],
+                "message": error_msg
+            }), 500
+
+        try:
+            data_with_new_names = EventService.rename_columns(data, origin_columns, target_columns)
+        except Exception as e:
+            error_msg = f"Exception renaming columns: {e}"
+            result = "RENAMING_COLUMNS"
             
             processor.finalize_event(
                 event_uuid=event_uuid,

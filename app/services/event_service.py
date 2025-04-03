@@ -226,7 +226,7 @@ class EventService:
         return data_with_new_names
 
     @staticmethod
-    def validate_data_types(data: dict, target_labels_types: dict) -> None:
+    def validate_data_types(data: dict, origin_columns_types: dict) -> None:
         errors = []
         
         type_validators = {
@@ -238,7 +238,7 @@ class EventService:
         }
 
         for key, value in data.items():
-            expected_type = target_labels_types.get(key)
+            expected_type = origin_columns_types.get(key)
             
             if not expected_type:
                 errors.append({

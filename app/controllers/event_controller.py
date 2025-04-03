@@ -177,7 +177,6 @@ class EventController:
         except Exception as e:            
             error_msg = f"Exception validating columns: {e}"
             
-            processor.set_record_processing_json({})
             processor.finalize_event(
                 event_uuid=event_uuid,
                 stage="ERROR",
@@ -199,7 +198,6 @@ class EventController:
             error_msg = f"Exception renaming columns: {e}"
             result = "RENAMING_COLUMNS"
             
-            processor.set_record_processing_json({})
             processor.finalize_event(
                 event_uuid=event_uuid,
                 stage="ERROR",
@@ -241,7 +239,6 @@ class EventController:
             error_msg = f"Exception validating datatypes: {e}"
             result = "VALIDATE_DATATYPES"
             
-            processor.set_record_processing_json({})
             processor.finalize_event(
                 event_uuid=event_uuid,
                 stage="ERROR",

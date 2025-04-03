@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 from google.cloud import bigquery
 
 # Utils
-from utils.utils import BQ_CLIENT, _raise_type_error
+from utils.utils import BQ_CLIENT
 
 # Models
 from models.event_type import EventType

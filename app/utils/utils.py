@@ -218,6 +218,3 @@ def flatten_json(obj, parent_key="", flat_data=None):
         flat_data[parent_key] = obj
 
     return flat_data
-
-def _raise_type_error(key: str, expected_type: str) -> None:
-    raise TypeError(f"The value of '{key}' it's not type {expected_type}")

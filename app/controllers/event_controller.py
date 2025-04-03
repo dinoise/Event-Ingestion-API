@@ -143,6 +143,7 @@ class EventController:
         target_columns = []
         target_labels_types = {}
         nullable_values = {}
+        regex_validations = {}
 
         for row in mapping_cols:
             origin_col, target_col = row.get("mapping_origin_column"), row.get("mapping_target_column")
@@ -151,9 +152,10 @@ class EventController:
                 target_columns.append(target_col)
                 target_labels_types[target_col] = row.get("mapping_data_type")
                 nullable_values[origin_col] = row.get("mapping_nullable")
+                regex_validations[origin_col] = row.get("mapping_validation_regex")
         
         try:
-            EventService.validate_columns(data, origin_columns, nullable_values)
+            EventService.validate_columns(data, origin_columns, nullable_values, regex_validations)
         except ValueError as e:
             error_msg = "Error validating columns"
             result = "VALIDATE_COLUMNS"

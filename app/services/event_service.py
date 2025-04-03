@@ -171,11 +171,12 @@ class EventService:
             'mapping_origin_column': c.mapping_origin_column,
             'mapping_target_column': c.mapping_target_column,
             'mapping_data_type': c.mapping_data_type,
-            'mapping_nullable': c.mapping_nullable
+            'mapping_nullable': c.mapping_nullable,
+            'mapping_validation_regex': c.mapping_validation_regex
         } for c in columns]
     
     @staticmethod
-    def validate_columns(data: dict, origin_columns: list, nullable_values: dict) -> None:
+    def validate_columns(data: dict, origin_columns: list, nullable_values: dict, regex_validations: dict) -> None:
         errors = []
         
         for col in origin_columns:
@@ -192,6 +193,22 @@ class EventService:
             if not data[col] and data[col] != 0 and data[col] is not False:
                 errors.append({
                     "type": "EmptyError",
+                    "column": col
+                })
+
+            # Veriying if there is a regex for this column to validate
+            if not regex_validations.get(col): continue                
+
+            # When there is a regex, validate it
+            try:
+                if not re.fullmatch(regex_validations[col], str(data[col])):
+                    errors.append({
+                        "type": "FormatError",
+                        "column": col
+                    })
+            except re.error:
+                errors.append({
+                    "type": "InvalidRegexError",
                     "column": col
                 })
         

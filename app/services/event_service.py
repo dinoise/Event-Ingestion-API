@@ -241,10 +241,6 @@ class EventService:
             expected_type = origin_columns_types.get(key)
             
             if not expected_type:
-                errors.append({
-                    "type": "DataTypeNotFoundError",
-                    "column": key
-                })
                 continue
                 
             if expected_type not in type_validators:

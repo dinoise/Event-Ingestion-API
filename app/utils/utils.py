@@ -10,7 +10,7 @@ from logging import getLogger, ERROR
 
 # secretmanager: Library to retrieve secret variables within GCP.
 # storage: Library that allows access to GCP storage buckets.
-from google.cloud import secretmanager, storage, bigquery
+from google.cloud import secretmanager, storage, bigquery, pubsub_v1
 
 from os import getenv
 
@@ -40,6 +40,21 @@ Usage Example:
 ```
     query_job = BQ_CLIENT.query("SELECT * FROM dataset.table")
     results = query_job.result()  # Fetch query results
+```
+"""
+
+PUB_CLIENT = pubsub_v1.PublisherClient()
+"""
+PUB_CLIENT is an instance of `google.cloud.pubsub_v1.PublisherClient` used to interact with Google Cloud Pub/Sub.
+
+This client allows publishing messages to topics, managing topic configurations, and handling other
+operations related to the Pub/Sub messaging service.
+
+Usage Example:
+```
+topic_path = PUB_CLIENT.topic_path("your-project-id", "your-topic-name")
+future = PUB_CLIENT.publish(topic_path, b"Message payload", attribute_key="attribute_value")
+future.result()  # Wait for publish confirmation
 ```
 """
 

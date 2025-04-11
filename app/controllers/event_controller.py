@@ -256,11 +256,12 @@ class EventController:
 
         event_msg = EventService.create_event_msg(data_with_new_names, event_data.get("event_type_story_message"))
         print(f"Message: {event_msg}")
-                        
+
+        pubsub_topic = event_data.get("event_type_pubsub_topic_name", None)            
         try:
             thread_ingestion_data = Thread(
                 target=EventService.ingest_data,
-                args=(data_with_new_names, target_table, event_uuid, event_msg, current_app.config.get("PROJECT_ID"))
+                args=(data_with_new_names, target_table, event_uuid, event_msg, current_app.config.get("PROJECT_ID"), pubsub_topic)
             )
             thread_ingestion_data.start()
         except Exception as e:

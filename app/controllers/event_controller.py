@@ -234,7 +234,7 @@ class EventController:
             }), 500
 
         try:
-            data_with_new_names = EventService.rename_columns(data, mapped_pairs)
+            data_with_new_names = EventService.assign_columns(data, mapped_pairs)
         except Exception as e:
             error_msg = f"Exception renaming columns: {e}"
             result = "RENAMING_COLUMNS"

@@ -218,7 +218,7 @@ class EventService:
             raise ValueError(errors)
         
     @staticmethod
-    def rename_columns(data: dict[str, Any], mapped_pairs: list[tuple[str, str]]) -> dict[str, Any]:
+    def assign_columns(data: dict[str, Any], mapped_pairs: list[tuple[str, str]]) -> dict[str, Any]:
 
         data_with_new_names = {
             target_col: data[origin_col] for origin_col, target_col in mapped_pairs if origin_col in data

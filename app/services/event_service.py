@@ -3,6 +3,7 @@ import re
 import pandas as pd
 from pandas_gbq import to_gbq
 from datetime import datetime, timezone
+from typing import Any
 
 # GCP Libraries
 from google.cloud import bigquery
@@ -176,51 +177,50 @@ class EventService:
         } for c in columns]
     
     @staticmethod
-    def validate_columns(data: dict, origin_columns: list, nullable_values: dict, regex_validations: dict) -> None:
+    def validate_columns(data: dict[str, Any], mapped_pairs: list[tuple[str, str]], nullable_values: dict[str, bool], regex_validations: dict[str, str]) -> None:
         errors = []
         
-        for col in origin_columns:
+        for origin_col, _ in mapped_pairs:
             # Verify if the columns is not present
-            if col not in data:
-                if not nullable_values.get(col, False):
+            if origin_col not in data:
+                if not nullable_values.get(origin_col, False):
                     errors.append({
                         "type": "MissingError",
-                        "column": col
+                        "column": origin_col
                     })
                 continue
             
             # Verify if the value is null
-            if not data[col] and data[col] != 0 and data[col] is not False:
+            if not data[origin_col] and data[origin_col] != 0 and data[origin_col] is not False:
                 errors.append({
                     "type": "EmptyError",
-                    "column": col
+                    "column": origin_col
                 })
 
             # Veriying if there is a regex for this column to validate
-            if not regex_validations.get(col): continue                
+            if not regex_validations.get(origin_col): continue                
 
             # When there is a regex, validate it
             try:
-                if not re.fullmatch(regex_validations[col], str(data[col])):
+                if not re.fullmatch(regex_validations[origin_col], str(data[origin_col])):
                     errors.append({
                         "type": "FormatError",
-                        "column": col
+                        "column": origin_col
                     })
             except re.error:
                 errors.append({
                     "type": "InvalidRegexError",
-                    "column": col
+                    "column": origin_col
                 })
         
         if errors:
             raise ValueError(errors)
         
     @staticmethod
-    def rename_columns(data: dict, origin_columns: list, target_columns: list) -> dict:
-        mapping = dict(zip(origin_columns, target_columns))
-        
+    def rename_columns(data: dict[str, Any], mapped_pairs: list[tuple[str, str]]) -> dict[str, Any]:
+
         data_with_new_names = {
-            mapping[key]: value for key, value in data.items() if key in mapping
+            target_col: data[origin_col] for origin_col, target_col in mapped_pairs if origin_col in data
         }
 
         return data_with_new_names

@@ -139,8 +139,7 @@ class EventController:
             }), 404
         
         target_table = f"{mapping.get('event_mapping_target_dataset')}.{mapping.get('event_mapping_target_table')}"
-        origin_columns = []
-        target_columns = []
+        mapped_pairs = []
         origin_columns_types = {}
         nullable_values = {}
         regex_validations = {}
@@ -148,14 +147,13 @@ class EventController:
         for row in mapping_cols:
             origin_col, target_col = row.get("mapping_origin_column"), row.get("mapping_target_column")
             if origin_col and target_col:
-                origin_columns.append(origin_col)
-                target_columns.append(target_col)
+                mapped_pairs.append( (origin_col, target_col) )
                 origin_columns_types[origin_col] = row.get("mapping_data_type")
                 nullable_values[origin_col] = row.get("mapping_nullable")
                 regex_validations[origin_col] = row.get("mapping_validation_regex")
         
         try:
-            EventService.validate_columns(data, origin_columns, nullable_values, regex_validations)
+            EventService.validate_columns(data, mapped_pairs, nullable_values, regex_validations)
         except ValueError as e:
             error_msg = "Error validating columns"
             result = "VALIDATE_COLUMNS"
@@ -193,7 +191,7 @@ class EventController:
                 "errors": [],
                 "message": error_msg
             }), 500
-                
+
         try:
             EventService.validate_data_types(data, origin_columns_types)
         except ValueError as e:
@@ -236,7 +234,7 @@ class EventController:
             }), 500
 
         try:
-            data_with_new_names = EventService.rename_columns(data, origin_columns, target_columns)
+            data_with_new_names = EventService.rename_columns(data, mapped_pairs)
         except Exception as e:
             error_msg = f"Exception renaming columns: {e}"
             result = "RENAMING_COLUMNS"
@@ -258,9 +256,7 @@ class EventController:
 
         event_msg = EventService.create_event_msg(data_with_new_names, event_data.get("event_type_story_message"))
         print(f"Message: {event_msg}")
-
-        print(data_with_new_names)
-        
+                        
         try:
             thread_ingestion_data = Thread(
                 target=EventService.ingest_data,

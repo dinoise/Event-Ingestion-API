@@ -52,6 +52,7 @@ class EventService:
             return None
 
         return {
+            'source_name': source.source_name,
             'source_description': source.source_description
         }
     
@@ -112,10 +113,10 @@ class EventService:
             );
         """
 
-        source_description =  source_data.get("source_description")
+        source_name =  source_data.get("source_name")
         event_type_action = event_data.get("event_type_action")
         event_type_name = event_data.get("event_type_name")
-        event_logical_name = f"{source_description}.{event_type_name}.{event_type_action}"
+        event_logical_name = f"{source_name}.{event_type_name}.{event_type_action}"
 
         job_config = bigquery.QueryJobConfig(
             query_parameters=[

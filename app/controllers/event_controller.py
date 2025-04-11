@@ -258,6 +258,8 @@ class EventController:
 
         event_msg = EventService.create_event_msg(data_with_new_names, event_data.get("event_type_story_message"))
         print(f"Message: {event_msg}")
+
+        print(data_with_new_names)
         
         try:
             thread_ingestion_data = Thread(

@@ -4,12 +4,13 @@ import pandas as pd
 from pandas_gbq import to_gbq
 from datetime import datetime, timezone
 from typing import Any
+from json import dumps
 
 # GCP Libraries
 from google.cloud import bigquery
 
 # Utils
-from utils.utils import BQ_CLIENT
+from utils.utils import BQ_CLIENT, PUB_CLIENT, pubsub_v1
 
 # Models
 from models.event_type import EventType
@@ -38,6 +39,7 @@ class EventService:
             'event_type_name': event.event_type_name,
             'event_type_description': event.event_type_description,
             'event_type_action': event.event_type_action,
+            'event_type_pubsub_topic_name': event.event_type_pubsub_topic_name,
             'event_type_story_message': event.event_type_story_message
         }
 
@@ -218,7 +220,7 @@ class EventService:
             raise ValueError(errors)
         
     @staticmethod
-    def rename_columns(data: dict[str, Any], mapped_pairs: list[tuple[str, str]]) -> dict[str, Any]:
+    def assign_columns(data: dict[str, Any], mapped_pairs: list[tuple[str, str]]) -> dict[str, Any]:
 
         data_with_new_names = {
             target_col: data[origin_col] for origin_col, target_col in mapped_pairs if origin_col in data
@@ -277,7 +279,7 @@ class EventService:
         return event_msg
         
     @staticmethod
-    def ingest_data(data: dict, table: str, uuid_event: str, event_msg: str, project_id: str) -> None:
+    def ingest_data(data: dict, table: str, uuid_event: str, event_msg: str, project_id: str, pubsub_topic: str) -> None:
         data['uuid_evento_origen'] = uuid_event
         data['evento_origen_mensaje'] = event_msg if event_msg is not None else ""
         
@@ -295,6 +297,22 @@ class EventService:
         )
 
         print(f'Data loaded in table {table}.')
+
+        # Calling the pub/sub topic
+        print(F"pubsub_topic: {pubsub_topic}")
+        try:
+            topic_path = PUB_CLIENT.topic_path(project_id, pubsub_topic)
+            
+            message_json = dumps(data)
+            message_bytes = message_json.encode('utf-8')
+            
+            future = PUB_CLIENT.publish(topic_path, data=message_bytes)
+            message_id = future.result()
+            
+            print(f"Message published to {pubsub_topic} with ID: {message_id}")
+        except Exception as e:
+            print(f"Error publishing to Pub/Sub: {str(e)}")
+
         return None
 
     @staticmethod

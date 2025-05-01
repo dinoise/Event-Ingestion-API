@@ -59,7 +59,15 @@ class EventService:
         }
     
     @staticmethod
-    def insert_ingestion_event(event_type_id: str, source_id: str, event_uuid: str, source_data: dict, event_data: dict, payload: dict, dataset: str, tbl_ingestion_event: str) -> None:
+    def insert_ingestion_event(
+        event_type_id: str, 
+        source_id: str, 
+        event_uuid: str, 
+        event_logical_name: str,
+        payload: dict, 
+        dataset: str, 
+        tbl_ingestion_event: str
+    ) -> None:
         print("Ingestion of event")
         structs = []
         for key, value in payload.items():
@@ -114,11 +122,6 @@ class EventService:
                 {structs_value}
             );
         """
-
-        source_name =  source_data.get("source_name")
-        event_type_action = event_data.get("event_type_action")
-        event_type_name = event_data.get("event_type_name")
-        event_logical_name = f"{source_name}.{event_type_name}.{event_type_action}"
 
         job_config = bigquery.QueryJobConfig(
             query_parameters=[
@@ -180,7 +183,12 @@ class EventService:
         } for c in columns]
     
     @staticmethod
-    def validate_columns(data: dict[str, Any], mapped_pairs: list[tuple[str, str]], nullable_values: dict[str, bool], regex_validations: dict[str, str]) -> None:
+    def validate_columns(
+        data: dict[str, Any], 
+        mapped_pairs: list[tuple[str, str]], 
+        nullable_values: dict[str, bool], 
+        regex_validations: dict[str, str]
+    ) -> None:
         errors = []
         
         for origin_col, _ in mapped_pairs:
@@ -220,7 +228,10 @@ class EventService:
             raise ValueError(errors)
         
     @staticmethod
-    def assign_columns(data: dict[str, Any], mapped_pairs: list[tuple[str, str]]) -> dict[str, Any]:
+    def assign_columns(
+        data: dict[str, Any], 
+        mapped_pairs: list[tuple[str, str]]
+    ) -> dict[str, Any]:
 
         data_with_new_names = {
             target_col: data[origin_col] for origin_col, target_col in mapped_pairs if origin_col in data
@@ -279,7 +290,14 @@ class EventService:
         return event_msg
         
     @staticmethod
-    def ingest_data(data: dict, table: str, uuid_event: str, event_msg: str, project_id: str, pubsub_topic: str) -> None:
+    def ingest_data(
+        data: dict, 
+        table: str, 
+        uuid_event: str, 
+        event_msg: str, 
+        project_id: str, 
+        pubsub_topic: str
+    ) -> None:
         data['uuid_evento_origen'] = uuid_event
         data['evento_origen_mensaje'] = event_msg if event_msg is not None else ""
         

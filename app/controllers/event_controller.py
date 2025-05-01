@@ -69,12 +69,23 @@ class EventController:
         
         event_uuid = str(uuid4())
         
+        source_name =  source_data.get("source_name")
+        event_type_action = event_data.get("event_type_action")
+        event_type_name = event_data.get("event_type_name")
+        event_logical_name = f"{source_name}.{event_type_name}.{event_type_action}"
+        print("event_logical_name ", event_logical_name)
+        
         # Create a register in ingestion_event 
         try:
             thread_ingestion_event = Thread(
                 target=EventService.insert_ingestion_event,
-                args=(event_type_id, source_id, event_uuid, source_data, event_data, 
-                      data, DATASET_DELIVERNOW, TBL_INGESTION_EVENT)
+                args=(event_type_id, 
+                      source_id, 
+                      event_uuid, 
+                      event_logical_name, 
+                      data, 
+                      DATASET_DELIVERNOW, 
+                      TBL_INGESTION_EVENT)
             )
             thread_ingestion_event.start()
         except Exception as e:
@@ -254,7 +265,13 @@ class EventController:
                 "message": error_msg
             }), 500
 
-        event_msg = EventService.create_event_msg(data_with_new_names, event_data.get("event_type_story_message"))
+        data_in_messages = {
+            **data_with_new_names,
+            "event_uuid": event_uuid,
+            "event_logical_name": event_logical_name,
+            "timestamp": ""
+        }
+        event_msg = EventService.create_event_msg(data_in_messages, event_data.get("event_type_story_message"))
         print(f"Message: {event_msg}")
 
         pubsub_topic = event_data.get("event_type_pubsub_topic_name", None)            

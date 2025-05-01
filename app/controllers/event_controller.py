@@ -265,7 +265,13 @@ class EventController:
                 "message": error_msg
             }), 500
 
-        event_msg = EventService.create_event_msg(data_with_new_names, event_data.get("event_type_story_message"))
+        data_in_messages = {
+            **data_with_new_names,
+            "event_uuid": event_uuid,
+            "event_logical_name": event_logical_name,
+            "timestamp": ""
+        }
+        event_msg = EventService.create_event_msg(data_in_messages, event_data.get("event_type_story_message"))
         print(f"Message: {event_msg}")
 
         pubsub_topic = event_data.get("event_type_pubsub_topic_name", None)            

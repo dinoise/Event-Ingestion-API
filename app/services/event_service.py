@@ -285,6 +285,10 @@ class EventService:
         event_msg = event_msg_template
         for key in event_keys:
             if key in data:
+                print(key)
+                if key == "timestamp":
+                    event_msg = event_msg.replace(f"$timestamp", str( datetime.now(timezone.utc) ))
+                    continue
                 event_msg = event_msg.replace(f"${key}", str(data[key]))
 
         return event_msg

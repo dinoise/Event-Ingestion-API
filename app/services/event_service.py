@@ -160,6 +160,25 @@ class EventService:
         }
     
     @staticmethod
+    def get_mapping_by_id(mapping_id: int) -> dict:
+        if not mapping_id:
+            return {}
+        
+        mapping = EventMapping.query.filter_by(
+            event_mapping_id=mapping_id,
+            event_mapping_status="ACTIVE"
+        ).first()
+        
+        if not mapping:
+            return {}
+        
+        return {
+            'event_mapping_id': mapping.event_mapping_id,
+            'event_mapping_target_dataset': mapping.event_mapping_target_dataset,
+            'event_mapping_target_table': mapping.event_mapping_target_table
+        }
+    
+    @staticmethod
     def get_mapping_columns_by_id(event_mapping_id: int) -> list:
         if not event_mapping_id:
             return []

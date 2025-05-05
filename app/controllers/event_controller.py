@@ -29,23 +29,15 @@ class EventController:
         Returns:
             tuple: A JSON response with a success message and HTTP status code.
         """    
-        # Getting the source and tipe information
-        source_id = request.args.get('source')
-        event_type_id = request.args.get('type')
-        if not source_id or not event_type_id:
+        # Getting the source and type information
+        source_id = request.args.get('source_id', default=None)
+        event_type_id = request.args.get('event_type_id', default=None)
+        mapping_id = request.args.get('mapping_id', default=None)
+        if not source_id or not event_type_id or not mapping_id:
             return jsonify({
                 "status": 400,
                 "code": "error",
-                "message": "Params 'source' y 'type' are required."
-            }), 400
-        
-        # Getting the body of the request
-        data = request.get_json()
-        if not data:
-            return jsonify({
-                "status": 400,
-                "code": "error",
-                "message": "No data to ingest."
+                "message": "Params 'source_id', 'event_type_id' and 'mapping_id' are required."
             }), 400
         
         event_data = EventService.get_event_by_id(event_type_id)
@@ -63,6 +55,15 @@ class EventController:
                 "code": "error",
                 "message": "Source not found."
             }), 404
+        
+        # Getting the body of the request
+        data = request.get_json()
+        if not data:
+            return jsonify({
+                "status": 400,
+                "code": "error",
+                "message": "No data to ingest."
+            }), 400
     
         DATASET_DELIVERNOW = get_secret( current_app.config.get("DATASET_DELIVERNOW") )
         TBL_INGESTION_EVENT = get_secret( current_app.config.get("TBL_INGESTION_EVENT") )
@@ -108,9 +109,9 @@ class EventController:
             ingestion_thread=thread_ingestion_event
         )
 
-        mapping = EventService.get_mapping_by_type_source_id(event_type_id, source_id)
+        mapping = EventService.get_mapping_by_id(mapping_id)
         if not mapping:
-            error_msg = "No mapping for this event"
+            error_msg = "The mapping does not exists"
             result = "NO_MAPPING"
 
             processor.finalize_event(

@@ -268,7 +268,7 @@ class EventController:
 
         data_in_messages = {
             **data_with_new_names,
-            "event_uuid": event_uuid,
+            "uuid_evento_origen": event_uuid,
             "event_logical_name": event_logical_name,
             "timestamp_creacion": ""
         }

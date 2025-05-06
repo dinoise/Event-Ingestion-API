@@ -270,7 +270,7 @@ class EventController:
             **data_with_new_names,
             "event_uuid": event_uuid,
             "event_logical_name": event_logical_name,
-            "timestamp": ""
+            "timestamp_creacion": ""
         }
         event_msg = EventService.create_event_msg(data_in_messages, event_data.get("event_type_story_message"))
         print(f"Message: {event_msg}")
@@ -279,7 +279,7 @@ class EventController:
         try:
             thread_ingestion_data = Thread(
                 target=EventService.ingest_data,
-                args=(data_with_new_names, target_table, event_uuid, event_msg, current_app.config.get("PROJECT_ID"), pubsub_topic)
+                args=(data_with_new_names, target_table, event_uuid, event_msg, current_app.config.get("PROJECT_ID"), event_logical_name, pubsub_topic)
             )
             thread_ingestion_data.start()
         except Exception as e:

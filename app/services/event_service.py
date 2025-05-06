@@ -319,6 +319,7 @@ class EventService:
         uuid_event: str, 
         event_msg: str, 
         project_id: str, 
+        event_logical_name: str,
         pubsub_topic: str
     ) -> None:
         data['uuid_evento_origen'] = uuid_event
@@ -344,7 +345,13 @@ class EventService:
         try:
             topic_path = PUB_CLIENT.topic_path(project_id, pubsub_topic)
             
-            message_json = dumps(data)
+            message_json = dumps({
+                "event_uuid": uuid_event,
+                "event_msg": event_msg,
+                "event_logical_name": event_logical_name
+            })
+
+            print(message_json)
             message_bytes = message_json.encode('utf-8')
             
             future = PUB_CLIENT.publish(topic_path, data=message_bytes)

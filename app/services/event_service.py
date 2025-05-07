@@ -315,6 +315,7 @@ class EventService:
     @staticmethod
     def ingest_data(
         data: dict, 
+        dataset: str,
         table: str, 
         uuid_event: str, 
         event_msg: str, 
@@ -330,15 +331,16 @@ class EventService:
         df = pd.DataFrame(data)
         df = df.where(pd.notnull(df), None)
         
+        full_table = f"{dataset}.{table}"
         to_gbq(
             df,
-            destination_table=table,
+            destination_table=full_table,
             project_id=project_id,
             if_exists='append',
             api_method="load_csv"
         )
 
-        print(f'Data loaded in table {table}.')
+        print(f'Data loaded in table {full_table}.')
 
         # Calling the pub/sub topic
         print(F"pubsub_topic: {pubsub_topic}")
@@ -348,7 +350,9 @@ class EventService:
             message_json = dumps({
                 "event_uuid": uuid_event,
                 "event_msg": event_msg,
-                "event_logical_name": event_logical_name
+                "event_logical_name": event_logical_name,
+                "target_dataset": dataset,
+                "target_table": table
             })
 
             print(message_json)

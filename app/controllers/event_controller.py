@@ -150,7 +150,8 @@ class EventController:
                 "message": error_msg
             }), 404
         
-        target_table = f"{mapping.get('event_mapping_target_dataset')}.{mapping.get('event_mapping_target_table')}"
+        target_table = mapping.get('event_mapping_target_table')
+        target_dataset = mapping.get('event_mapping_target_dataset')
         mapped_pairs = []
         origin_columns_types = {}
         nullable_values = {}
@@ -279,7 +280,14 @@ class EventController:
         try:
             thread_ingestion_data = Thread(
                 target=EventService.ingest_data,
-                args=(data_with_new_names, target_table, event_uuid, event_msg, current_app.config.get("PROJECT_ID"), event_logical_name, pubsub_topic)
+                args=(data_with_new_names, 
+                      target_table, 
+                      target_dataset, 
+                      event_uuid, 
+                      event_msg, 
+                      current_app.config.get("PROJECT_ID"), 
+                      event_logical_name, 
+                      pubsub_topic)
             )
             thread_ingestion_data.start()
         except Exception as e:

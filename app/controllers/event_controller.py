@@ -281,8 +281,8 @@ class EventController:
             thread_ingestion_data = Thread(
                 target=EventService.ingest_data,
                 args=(data_with_new_names, 
+                      target_dataset,
                       target_table, 
-                      target_dataset, 
                       event_uuid, 
                       event_msg, 
                       current_app.config.get("PROJECT_ID"), 

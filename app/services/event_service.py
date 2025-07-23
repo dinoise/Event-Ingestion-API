@@ -325,9 +325,9 @@ class EventService:
         data['uuid_evento_origen'] = uuid_event
         data['evento_origen_mensaje'] = event_msg if event_msg is not None else ""
         
-        data = {key: [value] for key, value in data.items()}
+        data_foramatted = {key: [value] for key, value in data.items()}
 
-        df = pd.DataFrame(data)
+        df = pd.DataFrame(data_foramatted)
         df = df.where(pd.notnull(df), None)
         
         full_table = f"{dataset}.{table}"
@@ -348,6 +348,7 @@ class EventService:
             
             message_json = dumps({
                 "event_uuid": uuid_event,
+                "event_data": data,
                 "event_msg": event_msg,
                 "event_logical_name": event_logical_name,
                 "target_dataset": dataset,

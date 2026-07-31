@@ -1,9 +1,14 @@
+python-dotenv
 flask
 gunicorn
 google-cloud-bigquery
 google-cloud-secret-manager
 google-cloud-logging
 google-cloud-storage
+google-cloud-pubsub
 pytz
 pandas
 pandas_gbq
+flask-sqlalchemy
+pymysql
+cryptography

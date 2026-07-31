@@ -10,7 +10,9 @@ from logging import getLogger, ERROR
 
 # secretmanager: Library to retrieve secret variables within GCP.
 # storage: Library that allows access to GCP storage buckets.
-from google.cloud import secretmanager, storage
+from google.cloud import secretmanager, storage, bigquery, pubsub_v1
+
+from os import getenv
 
 # Mexico City timezone
 CDMX_TZ = timezone('America/Mexico_City')
@@ -24,6 +26,36 @@ Used to standardize timestamps in processes related to logs and records.
 Example:
 --------
 fecha_hora = datetime.now().astimezone(CDMX_TZ)
+"""
+
+# Inicializa el cliente de BigQuery
+BQ_CLIENT = bigquery.Client()
+"""
+BQ_CLIENT is an instance of `google.cloud.bigquery.Client` used to interact with Google BigQuery.
+
+This client allows executing queries, inserting data, managing datasets, and performing other 
+operations within a Google Cloud BigQuery project.
+
+Usage Example:
+```
+    query_job = BQ_CLIENT.query("SELECT * FROM dataset.table")
+    results = query_job.result()  # Fetch query results
+```
+"""
+
+PUB_CLIENT = pubsub_v1.PublisherClient()
+"""
+PUB_CLIENT is an instance of `google.cloud.pubsub_v1.PublisherClient` used to interact with Google Cloud Pub/Sub.
+
+This client allows publishing messages to topics, managing topic configurations, and handling other
+operations related to the Pub/Sub messaging service.
+
+Usage Example:
+```
+topic_path = PUB_CLIENT.topic_path("your-project-id", "your-topic-name")
+future = PUB_CLIENT.publish(topic_path, b"Message payload", attribute_key="attribute_value")
+future.result()  # Wait for publish confirmation
+```
 """
 
 # Initialize Google Cloud Logging client
@@ -83,7 +115,7 @@ def get_secret(secret_name: str) -> str:
         str: Value of the requested secret.
     """
 
-    project_id = current_app.config.get("PROJECT_ID")
+    project_id = getenv("GOOGLE_CLOUD_PROJECT")
     name = f"projects/{project_id}/secrets/{secret_name}/versions/latest"
     try:
         response = SECRET_CLIENT.access_secret_version(name=name)

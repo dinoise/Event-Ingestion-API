@@ -31,8 +31,8 @@ Para configurar el entorno de desarrollo, sigue estos pasos:
 
 1. **Clona el repositorio del proyecto**:
    ```bash
-   git clone https://github.com/mk-ecs/ingesta-s2credit.git
-   cd ingesta-s2credit
+   git clone https://github.com/est-52/delivernow_events.git
+   cd delivernow_events
     ```
 
 2. **Crea un entorno virtual**:
